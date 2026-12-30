@@ -1,7 +1,8 @@
 """Build the web-sized assets for the static mock.
 
-Reads the original art under F:\\EPIC Game of Thrones (read-only) and writes
-WebP copies plus assets.js (window.ASSETS) into mock/assets. Run:
+Reads the original art (the "EPIC ..." folders, read-only) from the folder that
+holds this repo, or from recovered/ in that folder, and writes WebP copies plus
+assets.js (window.ASSETS) into mock/assets. Run:
     python -I make_assets.py
 """
 import glob
@@ -14,7 +15,9 @@ import sys
 from PIL import Image, ImageDraw, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.abspath(os.path.join(HERE, "..", ".."))  # F:\EPIC Game of Thrones
+SRC = os.path.abspath(os.path.join(HERE, "..", ".."))  # the art next to the repo ...
+if not os.path.isdir(os.path.join(SRC, "EPIC Tokens")) and os.path.isdir(os.path.join(SRC, "recovered", "EPIC Tokens")):
+    SRC = os.path.join(SRC, "recovered")  # ... or in recovered/ beside it
 OUT = os.path.join(HERE, "assets")
 Image.MAX_IMAGE_PIXELS = None
 
