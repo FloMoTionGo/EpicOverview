@@ -24,12 +24,12 @@ export function logAt(frames, index) {
 
 const playing = (f) => f && f.g && f.g.phase !== 'gathering';
 
-// First frame of each round that was played: [{ round, index }], in order.
+// First frame of each round that was played: [{ round, index }], in order. Going back to a round is no new start.
 export function roundStarts(frames) {
   const out = [];
   frames.forEach((f, i) => {
     if (!playing(f)) return;
-    if (!out.length || out[out.length - 1].round !== f.g.round) out.push({ round: f.g.round, index: i });
+    if (!out.length || out[out.length - 1].round < f.g.round) out.push({ round: f.g.round, index: i });
   });
   return out;
 }

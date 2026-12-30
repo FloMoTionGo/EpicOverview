@@ -11,11 +11,11 @@ import { level } from './rules.js';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const isUndo = (e) => e.kind === 'undo';
-// Next, Previous and a tap on another step: not shown in the Log and not undone on their own (Previous does that).
-// The start of a round is a change like any other: it clears the round, and Previous can't go back past it.
+// Next, Previous and a tap on another step: not shown in the Log, apart from the first time in a round.
 export const isMove = (e) => e.kind === 'move';
 const isStep = (a) => a.type.startsWith('step/');
 
+// Steps are not undone: Previous goes back, over the start of a round too.
 // Joining and starting the game stay, and so does everything before them. The same goes for entries without an
 // action: a new, imported or example game, and changes made before the app kept the action.
 const STAYS = new Set(['gather/join', 'game/start']);
@@ -26,7 +26,7 @@ const fence = (log) => log.reduce((v, e) => (stays(e) ? Math.max(v, e.version) :
 // The ids of the Log entries that can be undone.
 export function undoable(log) {
   const after = fence(log);
-  return new Set(log.filter((e) => e.version > after && !e.undone && !isUndo(e) && !isMove(e)).map((e) => e.id));
+  return new Set(log.filter((e) => e.version > after && !e.undone && !isUndo(e) && !isStep(e.action)).map((e) => e.id));
 }
 
 // The newest action of a house that is still standing: what the Undo button takes back.
@@ -70,9 +70,7 @@ function listChange(before, after) {
 }
 
 // b1 → a1 is what the action did, b2 → a2 what it does without the undone one.
-function sameEffect(action, b1, a1, b2, a2) {
-  // a new round also tidies up after the last one; that may find less to tidy
-  if (isStep(action)) return a1.step === a2.step && a1.round === a2.round;
+function sameEffect(b1, a1, b2, a2) {
   const [B1, A1, B2, A2] = [b1, a1, b2, a2].map((g) => leaves(g));
   for (const p of new Set([...B1.keys(), ...A1.keys(), ...B2.keys(), ...A2.keys()])) {
     const x1 = B1.get(p), y1 = A1.get(p), x2 = B2.get(p), y2 = A2.get(p);
@@ -100,14 +98,9 @@ const sameBasis = (a, g1, g2) => !READS[a.type] || same(READS[a.type](g1, a), RE
 // ---- the undo itself
 
 // Play one entry on `game`. `then` is the game as it was right before the entry: it gives the shuffle seed and
-// where the table stood, so an undone round doesn't move the record of a loan to another step.
-function play(game, e, then, cards, steps = true) {
-  const g = { ...game, seed: then.seed, nextId: then.nextId };
-  if (!isStep(e.action) || steps) Object.assign(g, { step: then.step, round: then.round });
-  const out = reduce(g, e.action, { cards, house: e.house }).game;
-  if (!isStep(e.action)) Object.assign(out, { step: game.step, round: game.round });
-  return out;
-}
+// where the table stood.
+const play = (game, e, then, cards) =>
+  reduce({ ...game, seed: then.seed, nextId: then.nextId, step: then.step, round: then.round }, e.action, { cards, house: e.house }).game;
 
 function sorted(x) {
   if (Array.isArray(x)) return x.map(sorted);
@@ -116,7 +109,7 @@ function sorted(x) {
 }
 const print = (g) => JSON.stringify(sorted({ ...g, seed: 0, nextId: 0 }));
 
-// Work out undoing entry `id` -> { entry, also: [the later entries that go with it, moves too], game: the game afterwards }.
+// Work out undoing entry `id` -> { entry, also: [the later entries that go with it], game: the game afterwards }.
 // Throws a RuleError with a message for the player when it can't be done.
 export function planUndo({ log, frames, game, id, cards }) {
   const entry = log.find((e) => e.id === id);
@@ -132,7 +125,6 @@ export function planUndo({ log, frames, game, id, cards }) {
   const from = baseVersion(log, id);
   const standing = log.filter((e) => e.version > from && !e.undone && !isUndo(e)).sort((a, b) => a.version - b.version);
 
-  const backToRound = isStep(entry.action);                        // undoing the start of a round
   let was = gameAt(from);                                          // with the entry, as it was played
   let now = null;                                                  // without it, once the replay gets there
   const also = [];
@@ -146,9 +138,9 @@ export function planUndo({ log, frames, game, id, cards }) {
     if (e.id === id) now = was;
     else if (now) {
       let next = null;
-      try { next = play(now, e, then, cards, !backToRound); } catch (err) { if (!(err instanceof RuleError)) throw err; }
-      if (next && isStep(e.action) && !backToRound) now = { ...next, step: after.step, round: after.round };   // the table stays where it is
-      else if (next && sameBasis(e.action, was, now) && sameEffect(e.action, was, after, now, next)) now = next;
+      try { next = play(now, e, then, cards); } catch (err) { if (!(err instanceof RuleError)) throw err; }
+      if (next && isStep(e.action)) now = { ...next, step: after.step, round: after.round };   // the table stays where it is
+      else if (next && sameBasis(e.action, was, now) && sameEffect(was, after, now, next)) now = next;
       else also.push(e);
     }
     was = after;

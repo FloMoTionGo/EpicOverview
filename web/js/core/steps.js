@@ -3,6 +3,7 @@
 //
 // Ids are fixed names, not positions: saved games, per-step records, the Log and replays store them. A step that
 // leaves the round keeps its id retired (see RETIRED), and the labels ("Westeros 2") count only the steps in use.
+import { ROUNDS } from './data.js';
 
 const P = (phase, short, list) => list.map(([id, title, mode, modeText], i) => ({
   id, phase, short, n: i + 1, total: list.length, title, mode, modeText
@@ -87,11 +88,15 @@ export function position(step, game) {
   return i < 0 ? { n: step.n, total: step.total } : { n: i + 1, total: shown.length };
 }
 
-// Neighbours for the faded chips: two before, two after (wrapping into the previous/next round).
+// Neighbours for the faded chips: two before, two after, each { ...step, round }; null before round 1 and after the last.
 export function neighbours(id, round, game) {
   // a skipped step stays in the ring while the table stands on it (reached with a tap on its chip earlier)
   const ring = STEP_IDS.filter((x) => (round > 1 || inRound(BY_ID[x], round)) && (x === canonicalStep(id) || !skipped(BY_ID[x], game)));
   const i = Math.max(0, ring.indexOf(canonicalStep(id)));
-  const at = (k) => BY_ID[ring[(i + k + ring.length) % ring.length]];
+  const other = (r) => STEP_IDS.filter((x) => inRound(BY_ID[x], r));
+  const at = (k) => {
+    const [ids, n, r] = i + k < 0 ? [other(round - 1), i + k, round - 1] : i + k >= ring.length ? [other(round + 1), i + k - ring.length, round + 1] : [ring, i + k, round];
+    return r < 1 || r > ROUNDS ? null : { ...BY_ID[ids.at(n)], round: r };
+  };
   return { before: [at(-2), at(-1)], after: [at(1), at(2)] };
 }

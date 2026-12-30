@@ -31,7 +31,10 @@ test('24 steps; round 1 skips Westeros and Diplomacy; End 2 starts the next roun
   assert.deepEqual(nextStepId('E2', 1), { id: 'W1', newRound: true });
   assert.equal(prevStepId('P1', 2), 'D6');
   const n = neighbours('W1', 4);
-  assert.deepEqual(n.before.map((s) => s.id), ['E1', 'E2']);
+  assert.deepEqual(n.before.map((s) => [s.id, s.round]), [['E1', 3], ['E2', 3]]);
+  assert.deepEqual(neighbours('E2', 1).after.map((s) => [s.id, s.round]), [['W1', 2], ['W3', 2]]);
+  assert.deepEqual(neighbours('P1', 1).before, [null, null]);
+  assert.deepEqual(neighbours('E2', 12).after, [null, null]);
 });
 
 test('a game parked on a retired step (W2, D4) continues on the step that replaced it', () => {

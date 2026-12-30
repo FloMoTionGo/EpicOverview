@@ -406,8 +406,7 @@ class Store:
                 log[i] = {**log[i], "undone": True, "undoneAt": stamp, "undoneVersion": version}
             chosen = log[places[undoes[0]]]
             summary = "Undone: " + str(chosen.get("summary", ""))
-            # moves between steps are not in the Log the players see
-            others = sum(log[places[i]].get("kind") != "move" for i in undoes[1:])
+            others = len(undoes) - 1
             if others:
                 summary += f" With it {others} later {'action' if others == 1 else 'actions'} that depended on it."
             houses = []

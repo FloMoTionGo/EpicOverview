@@ -93,9 +93,10 @@ const MODE_ICON = {
 };
 
 function fadedChip(s, opacity, done) {
+  if (!s) return '<span class="k-fade" style="flex:1"></span>';             // before the first or after the last round
   const [name, col] = MODE[s.mode];
   const tail = done ? `<span style="margin-left:auto;font:600 14px ${BAR};color:#c9a24c">done</span>` : '';
-  return `<button type="button" ${act('step/goto', { step: s.id })} class="k-fade" style="flex:1;min-width:0;height:48px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 14px;border-radius:12px;border:1px solid #4a3626;background:rgba(59,42,29,.45);white-space:nowrap;overflow:hidden;opacity:${opacity};color:#eadfc8;text-align:left">`
+  return `<button type="button" ${act('step/goto', { step: s.id, round: s.round })} class="k-fade" style="flex:1;min-width:0;height:48px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 14px;border-radius:12px;border:1px solid #4a3626;background:rgba(59,42,29,.45);white-space:nowrap;overflow:hidden;opacity:${opacity};color:#eadfc8;text-align:left">`
     + `<span style="flex:none;font:600 13px ${BAR};padding:3px 9px;border-radius:99px;border:1px solid ${col};color:${col}">${name}</span>`
     + `<span style="font-size:13px;color:#b9a88a;font-family:${BAR}">${esc(s.label)}</span><span style="font-size:17px;overflow:hidden;text-overflow:ellipsis">${esc(s.title)}</span>${tail}</button>`;
 }
@@ -126,9 +127,10 @@ export function stepCard(step, { title, modeText, bodyHtml, footerHtml, source, 
 
 export function stepFrame(game, step, parts) {
   const n = neighbours(step.id, game.round, game);
+  const first = !n.before[1];                                        // round 1, Planning 1: nothing to go back to
   return `<main class="k-main" style="flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:12px 20px">
     <div class="k-steprow" style="display:flex;align-items:center;gap:10px;height:48px;flex:none">
-      <button type="button" ${act('step/prev', { from: step.id })} style="flex:none;min-width:168px;min-height:48px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;border:1px solid #5a4330;background:#3b2a1d;color:#eadfc8;font-size:17px">${CHEV_L}Previous step</button>
+      <button type="button" ${act('step/prev', { from: step.id })} ${first ? 'aria-disabled="true"' : ''} style="${first ? 'opacity:.35;' : ''}flex:none;min-width:168px;min-height:48px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;border:1px solid #5a4330;background:#3b2a1d;color:#eadfc8;font-size:17px">${CHEV_L}Previous step</button>
       ${fadedChip(n.before[0], 0.35, true)}${fadedChip(n.before[1], 0.6, true)}
     </div>
     ${stepCard(step, parts)}

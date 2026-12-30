@@ -127,19 +127,40 @@ test('Next, Previous and step taps are not in the Log and not undone; Undo reach
   assert.equal(t.alone(a).step, 'A5');                             // the table stays where it is
 });
 
-test('the start of a round is in the Log and can be undone: back to the last step, later changes stay', () => {
+test('Previous goes back over the start of a round, and Next comes back, without losing anything', () => {
   const t = new Table();
-  t.do({ type: 'council/assign', role: 'coin', house: 'martell' });
-  t.do({ type: 'council/use', role: 'coin' });
+  const next = () => t.do({ type: 'step/next', from: t.game.step });
+  const prev = () => t.do({ type: 'step/prev', from: t.game.step });
+  const round = (g) => ({ councilUsed: g.councilUsed, records: g.records, bannedOrder: g.bannedOrder, revealed: g.westeros.revealed, shown: g.westeros.shown, step: g.step, round: g.round });
   t.do({ type: 'step/goto', step: 'E2' });
-  const start = t.do({ type: 'step/next' });
-  assert.equal(start.summary.slice(0, 15), 'Round 2 starts:');
-  t.do({ type: 'step/next' });
-  t.do(castles('red'));
-  const again = t.do({ type: 'council/use', role: 'coin' });       // only possible because the round was new
-  const p = t.undo(start);
-  assert.deepEqual(p.also.filter((e) => !isMove(e)).map((e) => e.id), [again.id]);
-  assert.deepEqual([t.game.round, t.game.step, t.game.houses.red.castles, t.game.councilUsed], [1, 'E2', 2, { coin: true }]);
+  for (const r of [2, 3]) {
+    assert.match(next().summary, new RegExp(`^Round ${r} starts: Westeros 1`));
+    t.do({ type: 'westeros/reveal' }); t.do({ type: 'westeros/reveal' });
+    t.do({ type: 'council/use', role: 'coin' });
+    t.do({ type: 'record/set', step: 'E1', house: 'tully', value: `round ${r}` });
+    t.do({ type: 'step/goto', step: r === 2 ? 'E2' : 'W1' });
+  }
+  const three = t.game;
+  const back = prev();
+  assert.deepEqual([back.kind, back.summary], ['move', 'Back to round 2, End 2, Victory check.']);
+  assert.deepEqual([t.game.round, t.game.step, t.game.records.E1.tully, t.game.councilUsed, t.game.westeros.shown], [2, 'E2', 'round 2', { coin: true }, 2]);
+  while (t.game.round > 1 || t.game.step !== 'P1') prev();         // all the way to the start
+  assert.throws(() => prev(), /first step of the game/);
+  while (t.game.round < 3) assert.equal(next().kind, 'move');      // and forward again: no second Log line per round
+  assert.deepEqual(round(t.game), round(three));
+  assert.deepEqual(t.game.westeros.decks, three.westeros.decks);
+  assert.equal(t.log.filter((e) => /^Round/.test(e.summary)).length, 2);
+  assert.throws(() => t.plan(t.log.find((e) => /^Round 3/.test(e.summary)).id), RuleError);
+});
+
+test('the faded steps lead to the round next door, not to the other end of this one', () => {
+  const t = new Table();
+  t.do({ type: 'step/goto', step: 'E2' });
+  assert.equal(t.do({ type: 'step/goto', step: 'W3', round: 2 }).summary.slice(0, 15), 'Round 2 starts:');
+  t.do({ type: 'step/goto', step: 'E1', round: 1 });
+  assert.deepEqual([t.game.round, t.game.step], [1, 'E1']);
+  assert.throws(() => t.do({ type: 'step/goto', step: 'E1', round: 3 }), RuleError);
+  assert.throws(() => t.do({ type: 'step/goto', step: 'E1', round: 0 }), RuleError);
 });
 
 test('undoing Clash of Kings does not move the table, although its round skips a step', () => {
@@ -244,7 +265,7 @@ test('random games: undos at any place keep the game sound', () => {
     const house = () => any(HOUSE_IDS);
     const t = new Table(seed);
     const make = () => any([
-      () => ({ type: 'step/next' }), () => ({ type: 'step/next' }), () => ({ type: 'step/prev' }), () => ({ type: 'step/goto', step: any(STEP_IDS) }),
+      () => ({ type: 'step/next' }), () => ({ type: 'step/next' }), () => ({ type: 'step/prev' }), () => ({ type: 'step/goto', step: any(STEP_IDS) }), () => ({ type: 'step/goto', step: any(STEP_IDS), round: t.game.round + any([-1, 1, 1]) }),
       () => ({ type: 'house/adjust', house: house(), field: any(['castles', 'vp', 'supply']), delta: any([1, 1, -1]) }),
       () => ({ type: 'council/assign', role: any(ROLES).id, house: any([...HOUSE_IDS, null]) }), () => ({ type: 'council/use', role: any(ROLES).id }),
       () => ({ type: 'track/assign', track: any(['throne', 'blade', 'raven']), house: house() }),
@@ -271,14 +292,16 @@ test('random games: undos at any place keep the game sound', () => {
       const here = t.game;
       const p = t.undo(t.log.find((e) => e.id === id));            // throws when playing it again doesn't add up
       undone += 1;
-      if (!p.entry.action.type.startsWith('step/')) assert.deepEqual([t.game.step, t.game.round, p.also.filter(isMove)], [here.step, here.round, []]);
-      if (p.also.some((e) => !isMove(e))) together += 1;
+      assert.deepEqual([t.game.step, t.game.round], [here.step, here.round]);
+      if (p.also.length) together += 1;
       const g = t.game;
       for (const s of STOCK) assert.ok(g.stock[s.id].left >= 0 && g.stock[s.id].left <= s.total, s.id);
       for (const h of HOUSE_IDS) for (const f of ['castles', 'vp', 'supply']) assert.ok(g.houses[h][f] >= 0, `${h} ${f}`);
       for (const d of [1, 2, 3, 4]) {
-        const w = g.westeros, all = [...w.decks[d].draw, ...w.decks[d].discard, w.revealed[d]].filter(Boolean);
-        assert.deepEqual(all.sort(), cards.filter((c) => c.deck === d && !c.targaryen).map((c) => c.id).sort(), `deck ${d}`);
+        const w = g.westeros, piles = [...w.decks[d].draw, ...w.decks[d].discard];
+        const later = Object.entries(g.rounds || {}).filter(([r]) => r > g.round).map(([, x]) => x.westeros.revealed[d]);   // cards wait in their round
+        assert.equal(new Set(piles).size, piles.length, `deck ${d}: a card twice`);
+        assert.deepEqual([...new Set([...piles, w.revealed[d], ...later])].filter(Boolean).sort(), cards.filter((c) => c.deck === d && !c.targaryen).map((c) => c.id).sort(), `deck ${d}`);
       }
       const seats = Object.values(g.council).filter(Boolean);
       assert.equal(new Set(seats).size, seats.length);

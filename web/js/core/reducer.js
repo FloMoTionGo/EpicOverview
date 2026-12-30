@@ -1,8 +1,8 @@
 // reduce(game, action, ctx) -> { game, entry }. Pure: the input game is never changed.
 // ctx = { house, cards } — the house this device plays and the Westeros card list (for names and values).
-// Every action produces one log entry { summary, kind, houses }. Kind 'move' (another step of the same round) is kept
-// for replays and Undo, but the Log doesn't show it.
-import { HOUSE_IDS, ROLE, ROLES, TRACK, LEVELS, BREAK_COST, LOAN, STOCK_ITEM, SUPPLY_MAX, HOLDING_CELLS, houseName } from './data.js';
+// Every action produces one log entry { summary, kind, houses }. Kind 'move' (another step) is kept for replays and
+// Undo, but the Log doesn't show it.
+import { HOUSE_IDS, ROUNDS, ROLE, ROLES, TRACK, LEVELS, BREAK_COST, LOAN, STOCK_ITEM, SUPPLY_MAX, HOLDING_CELLS, houseName } from './data.js';
 import { pairKey, level, raiseBlock, lowerBlock, breakBlock, marriageBlock } from './rules.js';
 import { draw, shuffle, revealBlock, bidOnTracks } from './westeros.js';
 import { upgradeGame } from './model.js';
@@ -46,17 +46,41 @@ function drawCard(g, d, ctx, notes) {
   return id;
 }
 
-function startRound(g, ctx) {
-  // Revealed Westeros cards go to their discard piles; per-round flags reset.
-  const w = g.westeros;
+// What belongs to one round: the revealed Westeros cards and the per-round flags.
+const newRound = () => ({ councilUsed: {}, records: {}, bannedOrder: null,
+  westeros: { revealed: { 1: null, 2: null, 3: null, 4: null }, shown: 0, laws: {}, lawsUsed: null, lawsOld: null, deck4: null, peeks: {}, chosen: [], trackBid: false } });
+
+// Go to the round before or after. The round left behind is kept in g.rounds, so Previous and Next lose nothing.
+// Its cards go to the discard piles on the way forward; the cards of a later round stay with that round until the
+// table is back there. -> true when round `to` starts for the first time.
+function goToRound(g, to) {
+  const w = g.westeros, rounds = g.rounds = { ...(g.rounds || {}) };
+  const forward = to > g.round, there = rounds[to];
+  const blank = newRound();
+  rounds[g.round] = { councilUsed: g.councilUsed, records: g.records, bannedOrder: g.bannedOrder,
+    westeros: Object.fromEntries(Object.keys(blank.westeros).map((k) => [k, w[k]])) };
+  delete rounds[to];
+  const { westeros, ...rest } = there || blank;
   for (const d of [1, 2, 3, 4]) {
-    if (w.revealed[d]) w.decks[d].discard.push(w.revealed[d]);
-    w.revealed[d] = null;
+    const deck = w.decks[d], old = w.revealed[d], card = westeros.revealed[d];
+    // after a reshuffle the same card can have come up again in a later round, which then keeps it
+    const later = [there, ...Object.entries(rounds).filter(([r]) => Number(r) > to).map(([, x]) => x)];
+    if (forward && old && !later.some((x) => x && x.westeros.revealed[d] === old)) deck.discard.push(old);
+    if (!forward && card) for (const pile of ['draw', 'discard']) deck[pile] = deck[pile].filter((id) => id !== card);
   }
-  Object.assign(w, { shown: 0, laws: {}, lawsUsed: null, lawsOld: null, deck4: null, peeks: {}, chosen: [], trackBid: false });
-  g.councilUsed = {};
-  g.records = {};
-  g.bannedOrder = null;
+  Object.assign(w, westeros);
+  Object.assign(g, rest, { round: to });
+  return forward && !there;
+}
+
+// Move the table to a step of this round or of the one next to it. Only the first time in a round is a Log line.
+function moveTo(g, step, round, words) {
+  const s = stepById(step);
+  const crossed = round !== g.round;
+  const starts = crossed && goToRound(g, round);
+  g.step = s.id;
+  return starts ? entry(`Round ${round} starts: ${s.label}, ${s.title}.`, 'step')
+    : entry(`${words} ${crossed ? `round ${round}, ` : ''}${s.label}, ${s.title}.`, 'move');
 }
 
 // After deck III changes or the Raven holder chooses: the Dark Wings choices belong to that card only, and the
@@ -98,28 +122,22 @@ const handlers = {
   },
   'step/goto'(g, a) {
     stepById(a.step) || fail(`Unknown step: ${a.step}`);
-    g.step = stepById(a.step).id;
-    return entry(`Went to ${stepById(a.step).label}: ${stepById(a.step).title}.`, 'move');
+    const round = a.round ?? g.round;
+    if (![-1, 0, 1].includes(round - g.round) || round < 1 || round > ROUNDS) fail(`The table is at round ${g.round}.`);
+    return moveTo(g, a.step, round, 'Went to');
   },
-  'step/next'(g, a, ctx) {
+  'step/next'(g, a) {
     sameStep(g, a);
     const next = nextStepId(g.step, g.round, g);
-    if (next.newRound) {
-      if (g.round >= 12) fail('Round 12 is the last round.');
-      g.round += 1;
-      startRound(g, ctx);
-    }
-    g.step = next.id;
-    const s = stepById(next.id);
-    return entry(next.newRound ? `Round ${g.round} starts: ${s.label}, ${s.title}.` : `Next step: ${s.label}, ${s.title}.`, next.newRound ? 'step' : 'move');
+    if (next.newRound && g.round >= ROUNDS) fail(`Round ${ROUNDS} is the last round.`);
+    return moveTo(g, next.id, next.newRound ? g.round + 1 : g.round, 'Next step:');
   },
   'step/prev'(g, a) {
     sameStep(g, a);
     const prev = prevStepId(g.step, g.round, g);
-    if (!prev) fail('This is the first step of the round.');
-    g.step = prev;
-    const s = stepById(prev);
-    return entry(`Back to ${s.label}, ${s.title}.`, 'move');
+    if (prev) return moveTo(g, prev, g.round, 'Back to');
+    if (g.round === 1) fail('This is the first step of the game.');
+    return moveTo(g, STEP_IDS[STEP_IDS.length - 1], g.round - 1, 'Back to');
   },
 
   'house/adjust'(g, a) {

@@ -288,8 +288,10 @@ At the table buttons were tapped several times, and Undo hit other houses' chang
 - **DECIDED** Anyone can undo any action in the Log. Later actions that would be impossible or come out differently
   without it are listed in a warning; OK undoes them too, Cancel changes nothing.
 - **DECIDED** Next, Previous and taps on another step are not in the Log and Undo leaves them alone (Previous goes
-  back). The start of a round stays in the Log, once per round, and can be undone: it clears the round, and Previous
-  can't go back past it. Replays still show every step.
+  back). The start of a round stays in the Log, once per round. Replays still show every step.
+- **DECIDED** Previous always works, over the start of a round too. Each round keeps its Westeros cards, council powers
+  and "who has acted" records (`g.rounds`), so going back and forth loses nothing. Only at the very first step of the
+  game is it greyed out. The faded steps next to it lead to the round before or after in the same way.
 - **DECIDED** Joining and starting a game can't be undone, nor can changes from before this version (their Log lines
   don't hold the action).
 - **DECIDED** Two devices on the same step: only the first Next or Previous counts.
