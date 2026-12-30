@@ -2,6 +2,7 @@
 import { HOUSE_IDS, HOUSES, ROLE, TRACK, TRACKS, BREAK_COST, LOAN, LOAN_CONDITIONS, STOCK, ORDER_TYPES, houseName, sigil } from '../core/data.js';
 import { level, diplomaticBonus, hostageIncome, levelsText, loansOf, bankLeft, victory, effectiveCastles, pairKey, holder } from '../core/rules.js';
 import { stepById, position, STEPS } from '../core/steps.js';
+import { undoable } from '../core/undo.js';
 import { lawsPending, revealBlock } from '../core/westeros.js';
 import { stepFrame, stepCard, frame } from '../ui/chrome.js';
 import { esc, act, BAR, focus, rules, para, cards, rows, options, substeps, stepper, banner, col, split, queue, chips, footer } from '../ui/kit.js';
@@ -560,6 +561,9 @@ function endScreen(ctx) {
   const b = 'min-height:56px;padding:0 24px;border-radius:14px;font-size:19px;font-weight:600';
   const standing = HOUSE_IDS.map((h) => ({ h, vp: g.houses[h].vp, c: effectiveCastles(g, h) })).sort((x, y) => (y.vp + y.c) - (x.vp + x.c) || y.vp - x.vp);
   const list = standing.map((s, i) => `<li style="display:grid;grid-template-columns:24px 30px minmax(0,1fr) auto;gap:10px;align-items:center;padding:5px 0;border-top:1px solid #3b2a1d"><span style="font:600 16px ${BAR};color:#b9a88a">${i + 1}</span><img src="${sigil(s.h)}" alt="" style="width:30px;height:30px"><span style="font-size:18px;text-align:left${s.h === w.house ? ';font-weight:700;color:#ead08a' : ''}">${esc(houseName(s.h))}</span><span style="font:600 16px ${BAR}">${s.vp} VP, ${s.c} castles</span></li>`).join('');
+  // the win is in the Log like every change; whoever sees this screen can take a wrong one back
+  const can = ctx.replay ? new Set() : undoable(ctx.log);
+  const win = ctx.log.slice().reverse().find((e) => can.has(e.id) && e.action.type === 'win/confirm');
   const main = `<main class="k-main" style="flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;gap:14px;padding:24px 20px;text-align:center;overflow:auto">
     <img src="${sigil(w.house)}" alt="" style="width:84px;height:84px">
     <h1 style="margin:0;font-size:38px">${esc(houseName(w.house))} has won</h1>
@@ -571,7 +575,7 @@ function endScreen(ctx) {
       <button type="button" ${act('replay/open', { id: 'current', at: 'end', view: 'summary' })} style="${b};border:1px solid #5a4330;background:#3b2a1d;color:#eadfc8">Round summary</button>
       <button type="button" ${act('game/menu')} style="${b};border:0;background:#c9a24c;color:#211710">New game or example…</button>`}
     </div>
-    <p style="margin:0;font-size:15px;color:#b9a88a">A wrong win? Undo in the top bar takes it back.</p></main>`;
+    ${win ? `<p style="margin:0;font-size:15px;color:#b9a88a">A wrong win? <button type="button" ${act('undo/entry', { id: win.id, version: win.version })} style="min-height:44px;padding:0 12px;border:0;background:none;color:#ead08a;font-size:16px;text-decoration:underline">Take it back</button></p>` : ''}</main>`;
   return frame({ game: g, house: ctx.house, tab: 'round', body: main, move: [w.house] });
 }
 

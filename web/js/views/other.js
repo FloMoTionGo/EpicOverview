@@ -2,6 +2,7 @@
 import { HOUSES, HOUSE_IDS, LOAN_CARDS, STOCK, SUPPLY_POOL, houseName, sigil, loanImage } from '../core/data.js';
 import { loansOf, bankLeft, suppliesUsed } from '../core/rules.js';
 import { stepById } from '../core/steps.js';
+import { undoable } from '../core/undo.js';
 import { frame, header, RING } from '../ui/chrome.js';
 import { esc, act, BAR } from '../ui/kit.js';
 import { api } from '../api.js';
@@ -88,22 +89,28 @@ export function renderLog(ctx) {
   const all = ctx.log.slice().reverse();
   const shown = all.filter((e) => filter === 'all' || (filter === 'round' ? e.round === g.round : e.kind === filter));
   const chips = CHIPS.map(([k, name]) => `<button type="button" aria-pressed="${k === filter}" ${act('ui/set', { logFilter: k })} style="min-height:44px;padding:0 16px;border-radius:22px;font:600 15px ${BAR};${k === filter ? 'border:0;background:#e8d7ae;color:#2a2017' : 'border:1px solid #5a4330;background:#3b2a1d;color:#eadfc8'}">${name}</button>`).join('');
-  const rows = shown.slice(0, 200).map((e) => {
+  const can = ctx.replay ? new Set() : undoable(ctx.log);
+  const limit = 200 * (1 + (ctx.ui.logMore || 0));
+  const rows = shown.slice(0, limit).map((e) => {
     const s = e.step ? stepById(e.step) : null;
     const where = `Round ${e.round ?? '–'}${s ? ', ' + s.label + ', ' + s.title : ''}`;
     const undone = e.undone;
-    return `<li class="k-logrow" style="min-height:52px;display:grid;grid-template-columns:52px 210px minmax(0,1fr) 92px 150px;align-items:center;gap:12px;padding:2px 6px;border-bottom:1px solid #3b2a1d">
+    const pick = can.has(e.id) ? act('ui/set', { logPick: ctx.ui.logPick === e.id ? null : e.id }) : '';
+    const picked = pick && ctx.ui.logPick === e.id;
+    const text = `min-width:0;font-size:16px;line-height:1.2;${undone ? 'text-decoration:line-through;color:#968670' : ''}`;
+    return `<li class="k-logrow" ${pick} style="${pick ? 'cursor:pointer;' : ''}${picked ? 'background:rgba(201,162,76,.18);' : ''}flex:none;min-height:52px;display:grid;grid-template-columns:52px 210px minmax(0,1fr) 92px 150px;align-items:center;gap:12px;padding:2px 6px;border-bottom:1px solid #3b2a1d">
       <span style="font:600 15px ${BAR};color:#b9a88a">${esc(timeOf(e.time))}</span>
       <span style="font:500 14px ${BAR};color:#b9a88a;line-height:1.15">${esc(where)}</span>
       <span style="display:flex;align-items:center;gap:6px;min-width:0">${(e.houses || []).map((h) => `<img src="${sigil(h)}" alt="" style="width:28px;height:28px;flex:none">`).join('')}
-        <span style="min-width:0;font-size:16px;line-height:1.2;${undone ? 'text-decoration:line-through;color:#968670' : ''}">${esc(e.summary)}</span></span>
-      <span style="font:600 12px ${BAR};white-space:nowrap;${undone ? 'padding:2px 8px;border-radius:99px;border:1px solid #8a7a62;color:#b9a88a' : ''}">${undone ? 'undone ' + esc(timeOf(e.undoneAt)) : ''}</span>
+        ${pick ? `<button type="button" ${pick} aria-expanded="${Boolean(picked)}" style="${text};padding:0;border:0;background:none;color:inherit;font-family:inherit;text-align:left">${esc(e.summary)}</button>` : `<span style="${text}">${esc(e.summary)}</span>`}</span>
+      ${picked ? `<button type="button" class="k-logundo" ${act('undo/entry', { id: e.id, version: e.version })} style="min-height:44px;padding:0 10px;border-radius:10px;border:0;background:#c9a24c;color:#211710;font:600 15px ${BAR}">Undo this</button>`
+    : `<span style="font:600 12px ${BAR};white-space:nowrap;${undone ? 'padding:2px 8px;border-radius:99px;border:1px solid #8a7a62;color:#b9a88a' : ''}">${undone ? 'undone ' + esc(timeOf(e.undoneAt)) : ''}</span>`}
       <span style="display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0;font:500 14px ${BAR};color:#b9a88a">${e.house ? `<img src="${sigil(e.house)}" alt="" style="width:22px;height:22px;flex:none"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(houseName(e.house))}</span>` : ''}</span></li>`;
   }).join('');
   const body = `<main class="k-main k-log" style="flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:12px 20px">
-    <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap"><h1 class="k-dup" style="margin:0;font-size:26px">Log</h1><span style="font:500 15px ${BAR};color:#b9a88a">Every change from every phone and tablet, newest first, with the house that made it. Undo takes back the newest change and logs that too.</span></div>
+    <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap"><h1 class="k-dup" style="margin:0;font-size:26px">Log</h1><span style="font:500 15px ${BAR};color:#b9a88a">Every change from every phone and tablet, newest first, with the house that made it. ${ctx.replay ? '' : "Undo takes back your house's newest action. Tap any other action to undo that one."}</span></div>
     <div role="group" aria-label="Show" style="display:flex;gap:8px;flex-wrap:wrap">${chips}<span style="margin-left:auto;align-self:center;font:500 14px ${BAR};color:#b9a88a">${shown.length} ${shown.length === 1 ? 'change' : 'changes'} shown</span></div>
-    <ol aria-label="Changes" style="list-style:none;margin:0;padding:0;flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;border-top:1px solid #5a4330">${rows || '<li style="padding:12px 6px;font-size:16px">No changes yet.</li>'}</ol>
+    <ol aria-label="Changes" class="k-loglist" style="list-style:none;margin:0;padding:0;flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;border-top:1px solid #5a4330">${rows || '<li style="padding:12px 6px;font-size:16px">No changes yet.</li>'}${shown.length > limit ? `<li style="padding:10px 6px"><button type="button" ${act('ui/add', { logMore: 1 })} style="min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #5a4330;background:#3b2a1d;color:#eadfc8;font:600 15px ${BAR}">Show ${Math.min(200, shown.length - limit)} older changes</button></li>` : ''}</ol>
     <div style="display:flex;gap:10px;flex-wrap:wrap">${ctx.replay ? '' : `<button type="button" ${act('replay/open', { id: 'current', at: 0 })} style="min-height:44px;padding:0 16px;border-radius:10px;border:0;background:#c9a24c;color:#211710;font:600 15px ${BAR}">Replay this game</button>`}
       <button type="button" ${act('games/open')} style="min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #5a4330;background:#3b2a1d;color:#eadfc8;font:600 15px ${BAR}">Games and replays</button>
       ${ctx.replay ? '' : `<a href="${api('api/export')}" download style="min-height:44px;display:flex;align-items:center;padding:0 16px;border-radius:10px;border:1px solid #5a4330;background:#3b2a1d;color:#eadfc8;text-decoration:none;font:600 15px ${BAR}">Download a backup</a>

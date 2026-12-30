@@ -8,23 +8,26 @@ phone and tablet on the home Wi-Fi. Python standard library only.
 API (JSON in and out):
 
     GET  /api/state    -> 200 {version, game, log}
-    POST /api/action   {baseVersion, state, entry: {summary, house, round, step, kind, houses}}
+    POST /api/action   {baseVersion, state, entry: {summary, house, round, step, kind, houses, action}}
                        -> 200 {version, entry}
                        -> 409 {version, game, log} when baseVersion is stale; the device
                           re-applies its action to that state and tries again
-    POST /api/undo     {house} -> 200 {version, game, log}
-                       -> 409 {error: "nothing to undo", version, game, log}
+    POST /api/undo     {baseVersion, state, undoes: [log ids], house} -> 200 {version, game, log}
+                       -> 409 like /api/action. The device works out the game without those
+                          actions (web/js/core/undo.js); the first id is the one the player
+                          chose, the others depended on it.
     GET  /api/events   server-sent events: "event: version" with data {version} on connect
                        and after every accepted change, ": ping" every 15 s
     GET  /api/export   the whole document {version, game, log} as a file download
-    POST /api/import   {game, log, house?} -> 200 {version}; the replaced game can be undone
+    POST /api/import   {game, log, house?} -> 200 {version}; the replaced game stays in the history
     POST /api/new      {baseVersion, state, entry, kind: "new"|"example"} -> 200 {version, entry, gameId}
                        -> 409 like /api/action. The current game moves to the archive (when
-                          anything happened in it); log and undo start empty.
+                          anything happened in it); the log starts empty.
     GET  /api/games    {current: meta|null, past: [meta, newest first]}
                        meta = {id, kind, started, ended, changes, round, step, phase, winner}
     GET  /api/games/<id>/history   {id, meta, frames: [{v, t, e, g}]} every version of that game:
                        v version, t time, e log entry (null for the first), g game; "current" = this game.
+                       ?from=N leaves out the versions before N.
                        Sent gzip-compressed when the client accepts it.
     GET  /api/info     {lan: [addresses], port} so a page on localhost can show a joinable address
 
@@ -35,12 +38,11 @@ API (JSON in and out):
     Bad JSON or missing fields -> 400 {error}; unknown /api/... -> 404 {error};
     bodies over 512 KB -> 413 {error} (a whole game is a few KB).
 
-Files in the data folder (default data/save next to this file), both written
-atomically (temporary file in the same folder, then os.replace):
+Files in the data folder (default data/save next to this file); current.json is
+written atomically (temporary file in the same folder, then os.replace):
 
     current.json     {version, game, log, gameId, startedAt, kind}
-    snapshots.json   up to 300 previous {version, game}, newest last, for undo
-    history.jsonl    every version of the current game, one JSON line each (replays)
+    history.jsonl    every version of the current game, one JSON line each (replays, undo)
     games/<id>/      archived games: history.jsonl and meta.json
 """
 
@@ -62,7 +64,7 @@ import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_WEB_DIR = HERE / "web"
@@ -70,8 +72,8 @@ DEFAULT_DATA_DIR = HERE / "data" / "save"
 DEFAULT_PORT = 8765
 
 MAX_BODY_BYTES = 512 * 1024
+MAX_ACTION_CHARS = 2000  # one tap is well under 200
 GAME_ID = re.compile(r"^[0-9A-Za-z-]{1,40}$")
-MAX_SNAPSHOTS = 300
 PING_SECONDS = 15
 
 MIME_TYPES = {
@@ -136,6 +138,17 @@ def str_list(value, name):
     return value
 
 
+def optional_action(value):
+    """The action behind a log entry ({type, ...}); kept so it can be undone later."""
+    if value is None:
+        return None
+    if not isinstance(value, dict) or not isinstance(value.get("type"), str):
+        raise ApiError(400, "entry.action must be an object with a type")
+    if len(json.dumps(value)) > MAX_ACTION_CHARS:
+        raise ApiError(400, "entry.action is too long")
+    return value
+
+
 def parse_entry(raw):
     """The log fields a device sends with an action, checked and with defaults."""
     if not isinstance(raw, dict):
@@ -153,6 +166,7 @@ def parse_entry(raw):
         "step": optional_str(raw.get("step"), "entry.step"),
         "kind": kind,
         "houses": str_list(raw.get("houses"), "entry.houses"),
+        "action": optional_action(raw.get("action")),
     }
 
 
@@ -163,9 +177,9 @@ def next_entry_id(log):
     return max(ids, default=0) + 1
 
 
-def make_entry(log, version, summary, house=None, round=None, step=None, kind=None, houses=()):
+def make_entry(log, version, summary, house=None, round=None, step=None, kind=None, houses=(), action=None):
     """A new log entry that will be appended to `log`."""
-    return {
+    entry = {
         "id": next_entry_id(log),
         "time": now_iso(),
         "version": version,
@@ -177,15 +191,9 @@ def make_entry(log, version, summary, house=None, round=None, step=None, kind=No
         "houses": list(houses),
         "undone": False,
     }
-
-
-def newest_undoable_index(log):
-    """Index of the newest entry that is neither undone nor an undo itself."""
-    for index in range(len(log) - 1, -1, -1):
-        entry = log[index]
-        if isinstance(entry, dict) and not entry.get("undone") and entry.get("kind") != "undo":
-            return index
-    return None
+    if action is not None:
+        entry["action"] = action
+    return entry
 
 
 # ---------------------------------------------------------------- files
@@ -233,8 +241,8 @@ def write_json_atomic(path, value, indent=None):
         raise
 
 
-def read_history(path):
-    """The frames of a history.jsonl file; a line cut short by a crash is skipped."""
+def read_history(path, first=0):
+    """The frames of a history.jsonl file from version `first` on; a line cut short by a crash is skipped."""
     frames = []
     if not path.exists():
         return frames
@@ -244,7 +252,7 @@ def read_history(path):
                 frame = json.loads(line)
             except ValueError:
                 continue
-            if isinstance(frame, dict) and "g" in frame:
+            if isinstance(frame, dict) and "g" in frame and frame.get("v", 0) >= first:
                 frames.append(frame)
     return frames
 
@@ -257,11 +265,11 @@ def new_game_id():
 # ---------------------------------------------------------------- state
 
 class Store:
-    """The shared game document, its undo snapshots and its history, saved in one folder.
+    """The shared game document and its history, saved in one folder.
 
-    Every public method takes the lock. The log and snapshot lists are
-    replaced, never changed in place, so a document returned by state()
-    stays consistent while another thread commits a change.
+    Every public method takes the lock. The log is replaced, never changed
+    in place, so a document returned by state() stays consistent while
+    another thread commits a change.
     Every committed version is also appended to history.jsonl (replays);
     a new game moves that file to games/<id>/ with a meta.json beside it.
     """
@@ -270,7 +278,6 @@ class Store:
         self.data_dir = Path(data_dir)
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.current_path = self.data_dir / "current.json"
-        self.snapshots_path = self.data_dir / "snapshots.json"
         self.history_path = self.data_dir / "history.jsonl"
         self.games_dir = self.data_dir / "games"
         self.on_change = on_change or (lambda version: None)
@@ -278,7 +285,6 @@ class Store:
         self.version = 0
         self.game = None
         self.log = []
-        self.snapshots = []
         self.game_id = None       # set once a game exists
         self.started_at = None
         self.kind = "game"        # "game" or "example"
@@ -302,11 +308,6 @@ class Store:
                 self.game_id = game_id
                 self.started_at = doc.get("startedAt")
                 self.kind = doc.get("kind") if doc.get("kind") in ("game", "example") else "game"
-        snapshots = read_json_file(self.snapshots_path)
-        if snapshots is not None:
-            if not isinstance(snapshots, list) or not all(isinstance(s, dict) for s in snapshots):
-                raise ValueError(f"{self.snapshots_path} is not an EPIC Overview snapshot file")
-            self.snapshots = snapshots[-MAX_SNAPSHOTS:]
         frames = read_history(self.history_path)
         self.history_count = len(frames)
         self.last_time = frames[-1].get("t") if frames else None
@@ -327,20 +328,15 @@ class Store:
         doc.update({"gameId": self.game_id, "startedAt": self.started_at, "kind": self.kind})
         return doc
 
-    def _snapshots_with_current(self):
-        """The snapshot list plus the current game, capped at MAX_SNAPSHOTS."""
-        current = {"version": self.version, "game": self.game}
-        return (self.snapshots + [current])[-MAX_SNAPSHOTS:]
-
-    def _commit(self, version, game, log, snapshots, entry=None):
+    def _commit(self, version, game, log, entry=None):
         """Save to disk first, then switch the memory over, then notify.
         If saving fails, nothing has changed. The history line comes last:
-        current.json is the truth, a missing history line only thins a replay."""
+        current.json is the truth; a missing history line thins a replay and
+        keeps the actions around it from being undone."""
         if self.game_id is None and game is not None:
             self.game_id, self.started_at = new_game_id(), now_iso()
         write_json_atomic(self.current_path, self._saved_document(version, game, log), indent=1)
-        write_json_atomic(self.snapshots_path, snapshots)
-        self.version, self.game, self.log, self.snapshots = version, game, log, snapshots
+        self.version, self.game, self.log = version, game, log
         self._append_history(version, game, entry)
         self.on_change(version)
 
@@ -388,44 +384,51 @@ class Store:
                 return 409, self._document()
             version = self.version + 1
             entry = make_entry(self.log, version, **fields)
-            self._commit(version, game, self.log + [entry], self._snapshots_with_current(), entry)
+            self._commit(version, game, self.log + [entry], entry)
             return 200, {"version": version, "entry": entry}
 
-    def undo(self, house):
-        """Returns (status, payload): 200 {version, game, log} or 409 with an error."""
+    def undo(self, base_version, game, undoes, house):
+        """Mark the log entries `undoes` as undone and store the game without them.
+        Returns (status, payload): 200 or 409, both with {version, game, log}."""
         with self.lock:
-            if not self.snapshots:
-                return 409, {"error": "nothing to undo", **self._document()}
-            snapshot = self.snapshots[-1]
+            if base_version != self.version:
+                return 409, self._document()
+            places = {entry.get("id"): i for i, entry in enumerate(self.log) if isinstance(entry, dict)}
+            for entry_id in undoes:
+                entry = self.log[places[entry_id]] if entry_id in places else None
+                if entry is None or entry.get("undone") or entry.get("kind") == "undo":
+                    raise ApiError(400, f"log entry {entry_id} cannot be undone")
             version = self.version + 1
             stamp = now_iso()
             log = list(self.log)
-            index = newest_undoable_index(log)
-            if index is None:
-                undone = {"summary": "last change"}
-            else:
-                undone = log[index]
-                log[index] = {**undone, "undone": True, "undoneAt": stamp}
-            entry = make_entry(
-                log, version, "Undone: " + str(undone.get("summary", "")),
-                house=house, round=undone.get("round"), step=undone.get("step"),
-                kind="undo", houses=undone.get("houses") or [],
-            )
-            entry["time"] = stamp
+            for entry_id in undoes:
+                i = places[entry_id]
+                log[i] = {**log[i], "undone": True, "undoneAt": stamp, "undoneVersion": version}
+            chosen = log[places[undoes[0]]]
+            summary = "Undone: " + str(chosen.get("summary", ""))
+            others = len(undoes) - 1
+            if others:
+                summary += f" With it {others} later {'action' if others == 1 else 'actions'} that depended on it."
+            houses = []
+            for entry_id in undoes:
+                houses += [h for h in log[places[entry_id]].get("houses") or [] if h not in houses]
+            entry = make_entry(log, version, summary, house=house, round=chosen.get("round"),
+                               step=chosen.get("step"), kind="undo", houses=houses)
+            entry.update({"time": stamp, "undoes": list(undoes)})
             log.append(entry)
-            self._commit(version, snapshot.get("game"), log, self.snapshots[:-1], entry)
+            self._commit(version, game, log, entry)
             return 200, self._document()
 
     def import_game(self, game, log, house=None):
-        """Replace game and log; the old game becomes an undo snapshot."""
+        """Replace game and log; the old game stays in the history."""
         with self.lock:
             version = self.version + 1
             entry = make_entry(log, version, "Game imported", house=house, kind="import")
-            self._commit(version, game, log + [entry], self._snapshots_with_current(), entry)
+            self._commit(version, game, log + [entry], entry)
             return 200, {"version": version}
 
     def new_game(self, base_version, game, fields, kind="game"):
-        """Start another game: the current one goes to the archive, log and undo start empty.
+        """Start another game: the current one goes to the archive, the log starts empty.
         Returns (status, payload): 200 {version, entry, gameId} or 409 {version, game, log}."""
         with self.lock:
             if base_version != self.version:
@@ -434,7 +437,7 @@ class Store:
             self.game_id, self.started_at, self.kind = new_game_id(), now_iso(), kind
             version = self.version + 1
             entry = make_entry([], version, **fields)
-            self._commit(version, game, [entry], [], entry)
+            self._commit(version, game, [entry], entry)
             return 200, {"version": version, "entry": entry, "gameId": self.game_id}
 
     def games(self):
@@ -453,11 +456,12 @@ class Store:
             past.sort(key=lambda m: str(m.get("started") or ""), reverse=True)
             return {"current": current, "past": past}
 
-    def history(self, game_id):
-        """{id, meta, frames} of the current game (\"current\" or its id) or an archived one; None if unknown."""
+    def history(self, game_id, first=0):
+        """{id, meta, frames} of the current game (\"current\" or its id) or an archived one; None if unknown.
+        Only frames from version `first` on."""
         with self.lock:
             if self.game_id and game_id in ("current", self.game_id):
-                return {"id": self.game_id, "meta": self._meta(), "frames": read_history(self.history_path)}
+                return {"id": self.game_id, "meta": self._meta(), "frames": read_history(self.history_path, first)}
             if not GAME_ID.match(game_id):
                 return None
             folder = self.games_dir / game_id
@@ -467,7 +471,7 @@ class Store:
                 meta = read_json_file(folder / "meta.json")
             except ValueError:
                 meta = None
-            return {"id": game_id, "meta": meta, "frames": read_history(folder / "history.jsonl")}
+            return {"id": game_id, "meta": meta, "frames": read_history(folder / "history.jsonl", first)}
 
 
 class Hub:
@@ -586,7 +590,7 @@ class RequestHandler(BaseHTTPRequestHandler):
     # -- API
 
     def get_state(self):
-        self.send_json(200, self.server.store.state())
+        self.send_json(200, self.server.store.state(), compress=True)
 
     def get_export(self):
         name = datetime.datetime.now().strftime("epic-overview-%Y%m%d-%H%M.json")
@@ -604,9 +608,17 @@ class RequestHandler(BaseHTTPRequestHandler):
         self.send_json(status, payload)
 
     def post_undo(self):
-        body = self.read_json_body(allow_empty=True)
+        body = self.read_json_body()
+        base_version = require_int(body.get("baseVersion"), "baseVersion")
+        game = body.get("state")
+        if not isinstance(game, dict):
+            raise ApiError(400, "state must be an object")
+        undoes = body.get("undoes")
+        if (not isinstance(undoes, list) or not undoes or len(set(map(str, undoes))) != len(undoes)
+                or not all(isinstance(i, int) and not isinstance(i, bool) for i in undoes)):
+            raise ApiError(400, "undoes must be a list of different log ids")
         house = optional_str(body.get("house"), "house")
-        status, payload = self.server.store.undo(house)
+        status, payload = self.server.store.undo(base_version, game, undoes, house)
         self.send_json(status, payload)
 
     def post_import(self):
@@ -640,7 +652,10 @@ class RequestHandler(BaseHTTPRequestHandler):
         self.send_json(200, self.server.store.games())
 
     def get_history(self, game_id):
-        doc = self.server.store.history(game_id)
+        first = parse_qs(self.path.partition("?")[2]).get("from", ["0"])[0]
+        if not first.isascii() or not first.isdigit():
+            raise ApiError(400, "from must be a version number")
+        doc = self.server.store.history(game_id, int(first[:15]))
         if doc is None:
             raise ApiError(404, f"no game {game_id}")
         self.send_json(200, doc, compress=True)
@@ -679,7 +694,7 @@ class RequestHandler(BaseHTTPRequestHandler):
 
     # -- request and response helpers
 
-    def read_json_body(self, allow_empty=False):
+    def read_json_body(self):
         """The request body as a JSON object; ApiError if it is missing or bad."""
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -691,8 +706,6 @@ class RequestHandler(BaseHTTPRequestHandler):
             self.close_connection = True  # the unread body must not be taken for a request
             raise ApiError(413, f"request body is larger than {MAX_BODY_BYTES // 1024} KB")
         if length == 0:
-            if allow_empty:
-                return {}
             raise ApiError(400, "request body is empty")
         raw = self.rfile.read(length)
         try:
@@ -873,7 +886,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="EPIC Overview local server")
     parser.add_argument("--port", type=int, help=f"port to listen on (default: env EPIC_PORT or {DEFAULT_PORT})")
     parser.add_argument("--data", default=str(DEFAULT_DATA_DIR),
-                        help="folder for current.json and snapshots.json (default: data/save)")
+                        help="folder for current.json and history.jsonl (default: data/save)")
     args = parser.parse_args(argv)
 
     try:

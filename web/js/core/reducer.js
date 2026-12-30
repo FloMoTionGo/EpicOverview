@@ -17,6 +17,11 @@ const cardName = (ctx, id) => {
   return c ? c.name : id;
 };
 const DECK = ['', 'I', 'II', 'III', 'IV'];
+// Two devices tap Next at the same moment: the step moves on once, not twice. `from` is the step the button was on.
+function sameStep(g, a) {
+  const s = stepById(g.step);
+  if (a.from && s && a.from !== s.id) fail(`The table is already at ${s.label}, ${s.title}.`);
+}
 const FIELD = { castles: 'castles', vp: 'Victory Points', obj: 'objectives', supply: 'Supply tokens' };
 
 function rng(g) {
@@ -96,6 +101,7 @@ const handlers = {
     return entry(`Went to ${stepById(a.step).label}: ${stepById(a.step).title}.`, 'step');
   },
   'step/next'(g, a, ctx) {
+    sameStep(g, a);
     const next = nextStepId(g.step, g.round, g);
     if (next.newRound) {
       if (g.round >= 12) fail('Round 12 is the last round.');
@@ -106,7 +112,8 @@ const handlers = {
     const s = stepById(next.id);
     return entry(next.newRound ? `Round ${g.round} starts: ${s.label}, ${s.title}.` : `Next step: ${s.label}, ${s.title}.`, 'step');
   },
-  'step/prev'(g) {
+  'step/prev'(g, a) {
+    sameStep(g, a);
     const prev = prevStepId(g.step, g.round, g);
     if (!prev) fail('This is the first step of the round.');
     g.step = prev;

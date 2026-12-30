@@ -124,9 +124,10 @@ class ServerTestCase(unittest.TestCase):
         body = {"baseVersion": base_version, "state": game, "entry": {"summary": summary, **entry}}
         return srv.json("POST", "/api/action", body)
 
-    def undo(self, house=None, srv=None):
+    def undo(self, base_version, game, *undoes, house=None, srv=None):
+        """Take back the log entries `undoes`; the device sends the game without them."""
         srv = srv or self.srv
-        return srv.json("POST", "/api/undo", {"house": house})
+        return srv.json("POST", "/api/undo", {"baseVersion": base_version, "state": game, "undoes": list(undoes), "house": house})
 
     def state(self, srv=None):
         status, doc = (srv or self.srv).json("GET", "/api/state")
@@ -248,60 +249,58 @@ class StateAndActionTests(ServerTestCase):
 
 
 class UndoTests(ServerTestCase):
-    def test_undo_restores_the_previous_game(self):
-        self.act(0, {"round": 1}, summary="Set up", house="Stark", round=1)
-        self.act(1, {"round": 1, "castles": 2}, summary="Stark takes a castle",
-                 house="Stark", round=1, step="action", kind="castle", houses=["Stark"])
+    def setUp(self):
+        super().setUp()
+        self.act(0, {"round": 1}, summary="Set up.", house="Stark", round=1)
+        self.act(1, {"round": 1, "castles": 2}, summary="Stark takes a castle.",
+                 house="Stark", round=1, step="action", kind="castle", houses=["Stark"],
+                 action={"type": "castle", "house": "Stark"})
+        self.act(2, {"round": 1, "castles": 2, "port": 1}, summary="Tully builds a Port.", house="Tully", houses=["Tully"])
 
-        status, doc = self.undo("Lannister")
-        self.assertEqual(status, 200)
-        self.assertEqual(doc["version"], 3)
-        self.assertEqual(doc["game"], {"round": 1})
-        log = doc["log"]
-        self.assertEqual(len(log), 3)
-        self.assertIs(log[0]["undone"], False)
-        self.assertIs(log[1]["undone"], True)
-        self.assertIn("undoneAt", log[1])
-        undo_entry = log[2]
-        self.assertEqual(undo_entry["summary"], "Undone: Stark takes a castle")
-        self.assertEqual(undo_entry["kind"], "undo")
-        self.assertEqual(undo_entry["house"], "Lannister")
-        self.assertEqual(undo_entry["version"], 3)
-        self.assertEqual(undo_entry["id"], 3)
-        self.assertIs(undo_entry["undone"], False)
-        self.assertEqual(self.state(), doc)
-
-        # The next undo skips the undo entry and takes back the first action.
-        status, doc = self.undo()
+    def test_undo_stores_the_new_game_and_marks_the_entry(self):
+        status, doc = self.undo(3, {"round": 1, "port": 1}, 2, house="Lannister")
         self.assertEqual(status, 200)
         self.assertEqual(doc["version"], 4)
-        self.assertIsNone(doc["game"])
-        self.assertIs(doc["log"][0]["undone"], True)
-        self.assertEqual(doc["log"][3]["summary"], "Undone: Set up")
-        self.assertIsNone(doc["log"][3]["house"])
+        self.assertEqual(doc["game"], {"round": 1, "port": 1})
+        log = doc["log"]
+        self.assertEqual([e["undone"] for e in log], [False, True, False, False])
+        self.assertEqual(log[1]["undoneVersion"], 4)
+        self.assertIn("undoneAt", log[1])
+        undo_entry = log[3]
+        self.assertEqual(undo_entry["summary"], "Undone: Stark takes a castle.")
+        self.assertEqual((undo_entry["kind"], undo_entry["house"], undo_entry["version"], undo_entry["id"]), ("undo", "Lannister", 4, 4))
+        self.assertEqual((undo_entry["undoes"], undo_entry["houses"], undo_entry["step"]), ([2], ["Stark"], "action"))
+        self.assertEqual(self.state(), doc)
 
-        status, reply = self.undo()
-        self.assertEqual(status, 409)
-        self.assertEqual(reply["error"], "nothing to undo")
-        self.assertEqual(reply["version"], 4)
-        self.assertIsNone(reply["game"])
-        self.assertEqual(len(reply["log"]), 4)
+    def test_undo_takes_dependent_actions_along(self):
+        status, doc = self.undo(3, {"round": 1}, 2, 3)
+        self.assertEqual(status, 200)
+        self.assertEqual([e["undone"] for e in doc["log"]], [False, True, True, False])
+        self.assertEqual(doc["log"][3]["summary"], "Undone: Stark takes a castle. With it 1 later action that depended on it.")
+        self.assertEqual(doc["log"][3]["houses"], ["Stark", "Tully"])
 
-    def test_undo_on_a_fresh_store_is_a_conflict(self):
-        status, reply = self.srv.json("POST", "/api/undo")  # an empty body is fine
-        self.assertEqual(status, 409)
-        self.assertEqual(reply, {"error": "nothing to undo", "version": 0, "game": None, "log": []})
+    def test_a_stale_undo_changes_nothing(self):
+        before = self.state()
+        status, doc = self.undo(2, {"round": 1}, 2)
+        self.assertEqual((status, doc), (409, before))
+        self.assertEqual(self.state(), before)
 
-    def test_snapshots_are_capped(self):
-        with mock.patch.object(server, "MAX_SNAPSHOTS", 3):
-            for version in range(5):
-                self.act(version, {"step": version + 1})
-            for expected in (4, 3, 2):
-                status, doc = self.undo()
-                self.assertEqual(status, 200)
-                self.assertEqual(doc["game"], {"step": expected})
-            status, _ = self.undo()
-            self.assertEqual(status, 409)
+    def test_what_cannot_be_undone(self):
+        self.undo(3, {"round": 1, "port": 1}, 2)
+        before = self.state()
+        for ids in ([2], [4], [99], [3, 2], [], [3, 3], ["3"], [True], None):
+            body = {"baseVersion": 4, "state": {"round": 1}, "undoes": ids}
+            self.assertEqual(self.srv.json("POST", "/api/undo", body)[0], 400, ids)
+        for body in ({"house": "Tully"}, {"baseVersion": 4, "undoes": [3]}):     # an old page still open somewhere
+            self.assertEqual(self.srv.json("POST", "/api/undo", body)[0], 400, body)
+        self.assertEqual(self.state(), before)
+
+    def test_the_action_is_kept_with_the_entry(self):
+        log = self.state()["log"]
+        self.assertEqual(log[1]["action"], {"type": "castle", "house": "Stark"})
+        self.assertNotIn("action", log[0])
+        for bad in ("castle", {"house": "Stark"}, {"type": 3}, {"type": "x", "pad": "y" * 3000}):
+            self.assertEqual(self.act(3, {"round": 1}, action=bad)[0], 400)
 
 
 class PersistenceTests(ServerTestCase):
@@ -310,12 +309,9 @@ class PersistenceTests(ServerTestCase):
         saved = json.loads((self.data_dir / "current.json").read_text(encoding="utf-8"))
         self.assertEqual({k: saved[k] for k in ("version", "game", "log")}, self.state())
         self.assertRegex(saved["gameId"], r"^\d{8}-\d{6}-[0-9a-f]{4}$")
-        snapshots = json.loads((self.data_dir / "snapshots.json").read_text(encoding="utf-8"))
-        self.assertEqual(snapshots, [{"version": 0, "game": None}])
-        self.assertEqual(sorted(p.name for p in self.data_dir.iterdir()),
-                         ["current.json", "history.jsonl", "snapshots.json"])
+        self.assertEqual(sorted(p.name for p in self.data_dir.iterdir()), ["current.json", "history.jsonl"])
 
-    def test_restart_keeps_game_log_and_snapshots(self):
+    def test_restart_keeps_game_and_log(self):
         self.act(0, {"round": 1}, summary="First", house="Tully")
         self.act(1, {"round": 2}, summary="Second", house="Arryn")
         before = self.state()
@@ -323,7 +319,7 @@ class PersistenceTests(ServerTestCase):
 
         again = self.start()
         self.assertEqual(self.state(again), before)
-        status, doc = self.undo("Tully", srv=again)
+        status, doc = self.undo(2, {"round": 1}, 2, house="Tully", srv=again)
         self.assertEqual(status, 200)
         self.assertEqual(doc["game"], {"round": 1})
         status, reply = self.act(3, {"round": 3}, summary="Third", srv=again)
@@ -333,7 +329,7 @@ class PersistenceTests(ServerTestCase):
     def test_export_import_round_trip(self):
         self.act(0, {"round": 1, "name": "Rhaenyra's dragon"}, summary="First", house="Martell")
         self.act(1, {"round": 2, "name": "Rhaenyra's dragon"}, summary="Second", house="Tyrell")
-        self.undo("Tyrell")
+        self.undo(2, {"round": 1, "name": "Rhaenyra's dragon"}, 2, house="Tyrell")
         status, response, body = self.srv.request("GET", "/api/export")
         self.assertEqual(status, 200)
         self.assertEqual(response.getheader("Content-Type"), "application/json; charset=utf-8")
@@ -352,11 +348,6 @@ class PersistenceTests(ServerTestCase):
         self.assertEqual(doc["log"][-1]["summary"], "Game imported")
         self.assertEqual(doc["log"][-1]["kind"], "import")
         self.assertEqual(doc["log"][-1]["id"], max(e["id"] for e in exported["log"]) + 1)
-
-        # The import itself can be undone: back to the empty game it replaced.
-        status, doc = self.undo(srv=other)
-        self.assertEqual(status, 200)
-        self.assertIsNone(doc["game"])
 
 
 class EventTests(ServerTestCase):
@@ -379,7 +370,7 @@ class EventTests(ServerTestCase):
         self.assertEqual(read_event(events), ("version", {"version": 1}))
         self.assertLess(time.monotonic() - started, 1.0)
 
-        self.undo()
+        self.undo(1, {"round": 0}, 1)
         self.assertEqual(read_event(events), ("version", {"version": 2}))
         self.srv.json("POST", "/api/import", {"game": {"round": 5}, "log": []})
         self.assertEqual(read_event(events), ("version", {"version": 3}))
@@ -526,14 +517,16 @@ class HistoryTests(ServerTestCase):
         self.assertEqual(status, 200)
         self.act(1, {"round": 1, "step": "P1"}, summary="Started")
         self.act(2, {"round": 1, "step": "P2"}, summary="Next step")
-        self.undo(house="tully")
+        self.undo(3, {"round": 1, "step": "P1"}, 3, house="tully")
         status, doc = self.history()
         self.assertEqual(status, 200)
         self.assertEqual(doc["id"], body["gameId"])
         self.assertEqual([f["v"] for f in doc["frames"]], [1, 2, 3, 4])
         self.assertEqual([f["e"]["summary"] for f in doc["frames"]], ["New game", "Started", "Next step", "Undone: Next step"])
         self.assertEqual(doc["frames"][3]["g"], {"round": 1, "step": "P1"})
-        self.assertEqual(doc["frames"][3]["e"]["house"], "tully")
+        self.assertEqual((doc["frames"][3]["e"]["house"], doc["frames"][3]["e"]["undoes"]), ("tully", [3]))
+        self.assertEqual([f["v"] for f in self.srv.json("GET", "/api/games/current/history?from=3")[1]["frames"]], [3, 4])
+        self.assertEqual(self.srv.json("GET", "/api/games/current/history?from=x")[0], 400)
         status, _ = self.srv.json("POST", "/api/import", {"game": {"round": 9}, "log": []})
         self.assertEqual(self.history()[1]["frames"][-1]["g"], {"round": 9})
 
@@ -545,7 +538,6 @@ class HistoryTests(ServerTestCase):
         self.assertNotEqual(first["gameId"], second["gameId"])
         doc = self.state()
         self.assertEqual([e["summary"] for e in doc["log"]], ["New game"])
-        self.assertEqual(self.undo()[0], 409)                   # no undo back into the old game
         status, games = self.srv.json("GET", "/api/games")
         self.assertEqual(games["current"]["id"], second["gameId"])
         self.assertEqual(games["current"]["phase"], "gathering")

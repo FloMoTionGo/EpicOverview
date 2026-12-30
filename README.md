@@ -45,7 +45,8 @@ Other port: `set EPIC_PORT=8800` before starting, or `python server.py --port 88
   Phones show the matrix too, above a list per house.
 - **Westeros**: the four decks, the round target, shuffle buttons, Master of Laws, Grand Maester (eyes only) and the Raven.
 - **Loans**, **Market**: the Bank of Braavos and the limited stock.
-- **Log**: every change with time, step and the house that made it. **Undo** in the top bar takes back the newest change.
+- **Log**: every change with time, step and the house that made it. **Undo** in the top bar takes back your house's
+  newest action; tap any action in the Log to undo that one. If later actions depend on it, a warning lists them first.
 - **Games and replays** (in the Log, on the start screen and after a win): every game is kept. **Replay** steps
   through it change by change, or plays it, with every tab showing the game as it was; nothing can be changed
   while a replay is open. **Round summary** shows VP and castles of every house after each round. A new game
@@ -58,7 +59,7 @@ Diplomacy happens all game long, so the round has no separate step for changing 
 ## For developers
 
 - `web/` is the app (plain HTML, CSS and JavaScript modules, no build step). `server.py` serves it and stores the game:
-  `data/save/current.json` (the game), `snapshots.json` (Undo), `history.jsonl` (every version, for replays) and
+  `data/save/current.json` (the game), `history.jsonl` (every version, for replays and Undo) and
   `games/<id>/` (finished games). The API is described at the top of `server.py`.
 - `?test` in the address adds a temporary **Test** tab: every Westeros card on its Deck step, read-only
   (`web/js/views/test.js`; remove it once the cards are checked, see `issues.md`).

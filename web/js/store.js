@@ -2,12 +2,21 @@
 // A change made on an outdated version gets a 409; the store reloads, re-applies the action and retries.
 // Replays: a game's history from the server, stepped through on this device only (nothing is sent).
 import { reduce, RuleError } from './core/reducer.js';
+import { planUndo, baseVersion, undoable, lastOwn } from './core/undo.js';
 import { newGame, exampleGame, upgradeGame } from './core/model.js';
 import { api, API_BASE } from './api.js';
 
 const HOUSE_KEY = 'epic-overview.house';
 const DEVICE_KEY = 'epic-overview.device';
 const PLAY_MS = 900;           // one change per tick while a replay plays
+const TIMEOUT_MS = 12000;      // a tap blocks the screen until the server answers, but not forever
+
+// fetch that gives up after TIMEOUT_MS (AbortSignal.timeout is missing on older iPads)
+async function fetchInTime(url, options = {}) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);
+  try { return await fetch(url, { ...options, signal: stop.signal }); } finally { clearTimeout(timer); }
+}
 
 export const store = {
   version: 0, game: null, log: [], cards: [], cardById: {},
@@ -15,6 +24,7 @@ export const store = {
   deviceId: '', joinUrl: '',
   games: null,                       // GET api/games: { current, past }
   replay: null,                      // { id, meta, frames, index, playing }
+  saved: [],                         // Log lines saved since the last tap, for the pop-up (app.js)
 
   subscribe(fn) { this.listeners.add(fn); },
   emit() { for (const fn of this.listeners) fn(); },
@@ -86,9 +96,9 @@ export const store = {
   async post(path, body) {
     let r;
     try {
-      r = await fetch(api(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    } catch {
-      return { status: 0, body: { error: 'Could not reach the server. Nothing was changed; tap again.' } };
+      r = await fetchInTime(api(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    } catch (e) {
+      return { status: 0, body: { error: e.name === 'AbortError' ? 'The server did not answer. Look in the Log before you tap again.' : 'Could not reach the server. Nothing was changed; tap again.' } };
     }
     return { status: r.status, body: await r.json().catch(() => ({})) };
   },
@@ -103,12 +113,13 @@ export const store = {
         if (e instanceof RuleError) { this.say(e.message); return false; }
         throw e;
       }
-      const entry = { ...result.entry, house: this.house };
+      const entry = { ...result.entry, house: this.house, action };
       const r = await this.post('api/action', { baseVersion: this.version, state: result.game, entry });
       if (r.status === 200) {
         this.version = r.body.version;
         this.game = result.game;
         this.log = this.log.concat([r.body.entry]);
+        this.saved.push(r.body.entry.summary);
         this.message = '';
         this.emit();
         return true;
@@ -128,6 +139,7 @@ export const store = {
     if (r.status === 409) { await this.reload(); return this.replaceGame(game, summary, kind); }
     this.games = null;
     await this.reload();
+    if (r.status === 200) this.saved.push(summary);
     return r.status === 200;
   },
   newGame() { return this.replaceGame(newGame({ cards: this.cards, seed: Date.now() >>> 0 }), 'New game: gathering at the table.', 'new'); },
@@ -192,10 +204,43 @@ export const store = {
     this.emit();
   },
 
-  async undo() {
-    const r = await this.post('api/undo', { house: this.house });
-    if (r.status === 0) { this.say(r.body.error); return; }
-    if (r.status === 409) this.say('Nothing to undo.');
-    await this.reload();
+  // The newest action of this device's house, or null.
+  lastOwn() { return lastOwn(this.log, this.house); },
+
+  // Take back the action behind Log entry `id`. When later actions depend on it, nothing happens yet and
+  // { ask: { entry, also } } comes back; call again with the ids the player agreed to lose.
+  // Ids start again in a new game, versions don't: `version` makes sure it is still the entry the player meant.
+  async undo({ id, version }, agreed = []) {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      let plan;
+      try {
+        if (!this.log.some((e) => e.id === id && e.version === version)) throw new RuleError('That action is not in the Log any more.');
+        // (an entry that is gone or can't be undone: planUndo says why, without the history)
+        const need = undoable(this.log).has(id);
+        const frames = need ? await this.historyFrom(baseVersion(this.log, id)) : [];
+        plan = planUndo({ log: this.log, frames, game: this.game, id, cards: this.cards });
+      } catch (e) {
+        this.say(e instanceof RuleError ? e.message : 'Could not reach the server. Nothing was changed; tap again.');
+        return { ok: false };
+      }
+      if (plan.also.some((e) => !agreed.includes(e.id))) return { ok: false, ask: plan };
+      const r = await this.post('api/undo', { baseVersion: this.version, state: plan.game, undoes: [id, ...plan.also.map((e) => e.id)], house: this.house });
+      if (r.status === 200) {
+        Object.assign(this, { version: r.body.version, game: upgradeGame(r.body.game, this.cards), log: r.body.log, message: '' });
+        this.saved.push(r.body.log[r.body.log.length - 1].summary);
+        this.emit();
+        return { ok: true };
+      }
+      if (r.status === 409) { await this.reload(); continue; }
+      this.say(r.body.error || `The server answered ${r.status}.`);
+      return { ok: false };
+    }
+    this.say('Another device keeps changing the game; try again.');
+    return { ok: false };
+  },
+  async historyFrom(version) {
+    const r = await fetchInTime(api(`api/games/current/history?from=${version}`), { cache: 'no-store' });
+    if (!r.ok) throw new Error(`history: ${r.status}`);
+    return (await r.json()).frames;
   }
 };

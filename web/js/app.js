@@ -8,9 +8,11 @@ import { renderLoans, renderMarket, renderLog, renderChoose, renderSetup } from 
 import { renderGather } from './views/gather.js';
 import { renderTest } from './views/test.js';
 import { TEST_TAB } from './ui/chrome.js';
+import { withPopup, ask } from './ui/overlay.js';
 import { replayBar, renderGames, renderSummary, readPanel, showRound, hideRound } from './views/replay.js';
 import { logAt, nextRoundIndex, prevRoundIndex } from './core/replay.js';
-import { HOUSE_IDS } from './core/data.js';
+import { HOUSE_IDS, houseName } from './core/data.js';
+import { stepById } from './core/steps.js';
 import { API_BASE } from './api.js';
 
 const app = document.getElementById('app');
@@ -43,12 +45,10 @@ function render() {
   else html = (VIEWS[r] || renderRound)(ctx);
   if (store.message) html += `<div class="k-status" role="status">${escapeHtml(store.message)}</div>`;
   else if (!store.online) html += '<div class="k-status k-offline" role="status">Connection to the server lost. Changes will not be saved until it is back.</div>';
-  const scroller = app.querySelector('.k-body, .k-main');
-  const keep = scroller ? scroller.scrollTop : 0;
+  const keep = [...app.querySelectorAll(SCROLLS)].map((e) => e.scrollTop);
   const was = document.activeElement && document.activeElement.closest(REL_MENU) ? document.activeElement.dataset : null;
   app.innerHTML = html;
-  const again = app.querySelector('.k-body, .k-main');
-  if (again && sameScreen === r) again.scrollTop = keep;
+  if (sameScreen === r) app.querySelectorAll(SCROLLS).forEach((e, i) => { e.scrollTop = keep[i] || 0; });
   // Relations options (tablet popover, phone sheet): focus goes into them and stays on the same button
   const menu = app.querySelector(REL_MENU);
   if (menu) {
@@ -70,6 +70,7 @@ function render() {
   }
 }
 let sameScreen = null;
+const SCROLLS = '.k-body, .k-main, .k-loglist';
 const REL_MENU = '.k-relpop, .k-relsheet';
 const escapeHtml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
@@ -79,7 +80,7 @@ const LOCAL = {
   'ui/add': (p) => {
     for (const [k, v] of Object.entries(p)) if (k !== 'min') ui[k] = Math.max(p.min ?? 0, (ui[k] ?? (k === 'vp' ? 2 : 0)) + v);
   },
-  'house/choose': async (p) => { await store.join(p.house); if (route() === 'choose') location.hash = '#/round'; },
+  'house/choose': async (p) => { const ok = await store.join(p.house); if (route() === 'choose') location.hash = '#/round'; return ok; },
   'games/open': async () => { location.hash = '#/games'; await store.loadGames(); },
   'replay/open': async (p) => { if (await store.openReplay(p.id, p.at)) location.hash = p.view === 'summary' ? '#/summary' : '#/round'; },
   'replay/exit': () => { store.exitReplay(); location.hash = '#/log'; },
@@ -91,25 +92,73 @@ const LOCAL = {
     store.seek(p.delta > 0 ? nextRoundIndex(rp.frames, rp.index) : prevRoundIndex(rp.frames, rp.index));
   },
   'game/menu': () => { ui.menu = true; },
-  'game/new': async () => { ui.menu = false; await store.newGame(); },
-  'game/example': async () => { ui.menu = false; await store.exampleGame(); },
-  'undo': async () => { await store.undo(); },
+  'game/new': () => { ui.menu = false; return store.newGame(); },
+  'game/example': () => { ui.menu = false; return store.exampleGame(); },
+  'undo': async () => {
+    const e = store.lastOwn();
+    if (e) await undoEntry(e);
+    else store.say(`${houseName(store.house)} has nothing to undo.`);
+  },
+  'undo/entry': (p) => undoEntry(p),
   'peek/maester': async (p) => {
     const ok = await store.dispatch({ type: 'westeros/peek', kind: 'maester', house: store.game.council.maester, decks: p.decks });
     if (ok) Object.assign(ui, { peek: { kind: 'maester', decks: p.decks }, maesterPick: false, maesterDecks: [] });
+    return ok;
   },
   'deck4/done': async (p) => {
     // Deck IV: record the result from the total of all bids, then go on (board "Round, Westeros 6")
-    if (await store.dispatch({ type: 'westeros/deck4', ...p })) {
-      ui.bidTotal = null;
-      await store.dispatch({ type: 'step/next' });
-    }
+    if (!(await store.dispatch({ type: 'westeros/deck4', ...p }))) return false;
+    ui.bidTotal = null;
+    return store.dispatch({ type: 'step/next', from: 'W6' });
   },
   'raven/look': async () => {
     const ok = await store.dispatch({ type: 'westeros/peek', kind: 'raven', house: store.house });
     if (ok) ui.peek = 'raven';
+    return ok;
   }
 };
+// The local actions that also change the shared game: they get the pop-up like every other change.
+const SAVES = new Set(['game/new', 'game/example', 'peek/maester', 'deck4/done', 'raven/look']);
+// Picking a house is told to the others only while the table gathers.
+const joins = (p) => Boolean(!store.replay && store.game && store.game.phase === 'gathering' && (store.game.joined || {})[store.deviceId] !== p.house);
+
+// Change the shared game behind the pop-up: it shows what was saved and blocks every other button for a second.
+// change() -> true, false, or 'ask' when a question to the player comes first.
+function saving(change) {
+  return withPopup(async () => {
+    store.saved = [];
+    const ok = await change();
+    render();
+    if (ok === 'ask') return { quiet: true };
+    if (!ok) return { ok: false, lines: [store.message] };
+    const undone = /^Undone: /;
+    return { ok: true, title: undone.test(store.saved[0]) ? 'Undone' : 'Saved', lines: store.saved.map((t) => t.replace(undone, '')) };
+  });
+}
+
+// Undo one Log entry. When later actions depend on it, the player sees them and decides.
+async function undoEntry(target) {
+  let agreed = [];
+  for (;;) {
+    let plan = null;
+    await saving(async () => {
+      const r = await store.undo(target, agreed);
+      plan = r.ask;
+      return plan ? 'ask' : r.ok;
+    });
+    if (!plan) break;
+    const { entry, also } = plan;
+    const n = also.length;
+    const yes = await ask({
+      title: n === 1 ? 'A later action depends on this one' : `${n} later actions depend on this one`,
+      text: `“${entry.summary}” can only be undone together with:`,
+      items: also.map((e) => ({ where: `${e.house ? houseName(e.house) : 'No house'}, round ${e.round}${stepById(e.step) ? `, ${stepById(e.step).label}` : ''}`, text: e.summary })),
+      ok: n === 1 ? 'OK, undo both' : `OK, undo all ${n + 1}` });
+    if (!yes) return;
+    agreed = also.map((e) => e.id);
+  }
+  ui.logPick = null;
+}
 
 // after a shared action, close the local helpers that belonged to it
 const AFTER = {
@@ -132,8 +181,6 @@ const AFTER = {
 // In a replay only looking around is allowed: no change reaches the shared game.
 const REPLAY_OK = /^(ui\/|replay\/|games\/|house\/choose$)/;
 
-const SHUFFLE_MS = 800;            // how long "Shuffling…" stays over a deck at least
-
 async function onClick(ev) {
   const el = ev.target.closest('[data-act]');
   if (!el || el.getAttribute('aria-disabled') === 'true') return;
@@ -143,25 +190,23 @@ async function onClick(ev) {
   if (el.closest('.k-test')) return;                         // the test tab only shows; nothing on it changes the game
   if (store.replay && !REPLAY_OK.test(name)) { store.say('This is a replay. Exit the replay to change the game.'); return; }
   if (LOCAL[name]) {
-    await LOCAL[name](params);
+    if (SAVES.has(name) || (name === 'house/choose' && joins(params))) await saving(() => LOCAL[name](params));
+    else await LOCAL[name](params);
     render();
     return;
   }
-  // a shuffle shows nothing new on the deck: a short "Shuffling…" over it tells the tap was taken
-  const shuffle = name === 'westeros/shuffle' ? Date.now() : 0;
-  if (shuffle) { ui.shuffling = [...(ui.shuffling || []), params.deck]; render(); }
-  let ok = false;
+  // a shuffle shows nothing new on the deck: "Shuffling…" over it while the pop-up is there
+  if (name === 'westeros/shuffle') { ui.shuffling = [params.deck]; render(); }
   try {
-    ok = await store.dispatch({ type: name, ...params });
+    await saving(async () => {
+      const ok = await store.dispatch({ type: name, ...params });
+      if (ok && AFTER[name]) AFTER[name]();
+      return ok;
+    });
   } finally {
-    if (shuffle) {
-      await new Promise((r) => setTimeout(r, Math.max(0, SHUFFLE_MS - (Date.now() - shuffle))));
-      ui.shuffling = ui.shuffling.filter((d) => d !== params.deck);
-      render();
-    }
+    ui.shuffling = [];
+    render();
   }
-  if (ok && AFTER[name]) AFTER[name]();
-  render();
 }
 app.addEventListener('click', onClick);
 bar.addEventListener('click', onClick);

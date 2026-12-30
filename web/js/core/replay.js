@@ -4,13 +4,15 @@ import { HOUSE_IDS } from './data.js';
 import { effectiveCastles } from './rules.js';
 import { stepById } from './steps.js';
 
-// The Log as it read at frame `index`, oldest first, with Undo marking what it took back
-// (the same rule as server.py: the newest entry that is neither undone nor an undo).
+// The Log as it read at frame `index`, oldest first, with Undo marking what it took back: the entries it names,
+// or in games from before 2026-12-30 the newest entry that is neither undone nor an undo.
 export function logAt(frames, index) {
   const log = [];
   for (const f of frames.slice(0, index + 1)) {
     if (!f.e) continue;
-    if (f.e.kind === 'undo') {
+    if (f.e.undoes) {
+      log.forEach((e, i) => { if (f.e.undoes.includes(e.id)) log[i] = { ...e, undone: true, undoneAt: f.e.time || f.t }; });
+    } else if (f.e.kind === 'undo') {
       for (let i = log.length - 1; i >= 0; i--) {
         if (!log[i].undone && log[i].kind !== 'undo') { log[i] = { ...log[i], undone: true, undoneAt: f.e.time || f.t }; break; }
       }

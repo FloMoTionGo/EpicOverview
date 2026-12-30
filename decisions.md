@@ -47,8 +47,8 @@ words on each Round step with its board (`--text` prints both, `--tabs` checks t
 8. **GUESS** Victory: a Dynasty wins when the two partners together have **10 VP and 10 castles**; both houses are
    listed as winners. Besieged castles aren't tracked: lower the castle count on the Houses tab while a siege lasts.
 9. **GUESS** Rally the Men = muster in areas with a Castle only (1 point each), from the card text in `web/data/westeros.json`.
-10. **DECIDED, please confirm** Undo is global: it takes back the newest change from any device (the Log board says
-    "Undo takes back the newest change and logs that too"). It is not limited to the device's own changes.
+10. **DECIDED 2026-12-30** Undo takes back the newest action of the device's house; any action in the Log can be undone
+    by anyone. See "Feedback pop-up and Undo" below.
 
 ## Rules in the app
 
@@ -104,7 +104,7 @@ words on each Round step with its board (`--text` prints both, `--tabs` checks t
 - **DECIDED** Victory check computes 7 VP, 7 castles (Red "−1 castle" loan counted) and Dynasty 10 + 10.
   Throne / Blade / Raven held 4 rounds and the Dynasty track conditions are checked at the table.
   Any device can confirm a win; it is logged and an end screen with the standings follows (no board exists for it,
-  so it uses the start screen's style). "Back to the round" hides it on that device; Undo takes the win back.
+  so it uses the start screen's style). "Back to the round" hides it on that device; **Take it back** undoes the win.
 
 ### Rules review of the step texts (fresh-context check against EPIC, base game, FAQ and your rulings)
 A separate reviewer compared every step text with `EPICRules.pdf`, the base rulebook, the FAQ,
@@ -216,8 +216,8 @@ have the old wording; tell me if the canvas should follow):
 
 - **DECIDED** Plain HTML/CSS/JS ES modules in `web/`, Python standard-library server, no npm packages.
   `package.json` only marks `.js` as modules for Node; `npm test` runs `node --test`.
-- **DECIDED** The rules (reducer) run in the browser. The server stores the game, the log and up to 300 undo
-  snapshots in `data/save/` (atomic writes with fsync) and pushes a "version" event to every device.
+- **DECIDED** The rules (reducer) run in the browser. The server stores the game, the log and the
+  history in `data/save/` (atomic writes with fsync) and pushes a "version" event to every device.
   A device whose change arrives on an old version gets 409, reloads, re-applies and retries (up to 4 times).
 - **DECIDED** Server details: port 8765 (`--port` or `EPIC_PORT`), "port in use" message if it's already running,
   bodies over 5 MB refused (413), wrong method 405, times stored with the local UTC offset, a damaged save file
@@ -237,7 +237,7 @@ have the old wording; tell me if the canvas should follow):
 ## Gathering, games and replays (2026-11-13)
 
 - **DECIDED** One game per server stays (no lobbies or tables): the group sits at one table. A new game moves the
-  current one to the archive (`games/<id>/` on the server) when anything happened in it; Undo starts empty.
+  current one to the archive (`games/<id>/` on the server) when anything happened in it; the Log starts empty.
 - **DECIDED** A new game begins with **Gather at the table**: QR code with the join address, the nine houses with
   how many devices joined each, **Play as …** for this device and **Start the game** for anyone. Nobody has to
   join; a device that comes later picks its house with the house button, as before. On a laptop server the QR code
@@ -276,6 +276,22 @@ Tasks and the full list of choices: `tasks/feedback-plan.md`, `tasks/feedback-to
   device can still tap everything. The Round tab has no assign button and no link to the Houses tab.
 - **DECIDED** Shuffling on the Westeros tab shows "Shuffling…" over that deck for 0.8 s on the device that tapped.
 - **DECIDED** A temporary Test tab (`?test` only) shows every Westeros card's Deck step, read-only.
+
+## Feedback pop-up and Undo (2026-12-30)
+
+At the table buttons were tapped several times, and Undo hit other houses' changes.
+- **DECIDED** Every tap that changes the shared game shows a pop-up for 1 second (longer only while the server is slow)
+  that says what was saved and blocks all other buttons. The counters that stay on the device until a button saves
+  them (Total of all bids, In favour, Against, VP on the card) have no pop-up: they change nothing in the Log.
+- **DECIDED** Undo goes by house, not by device: the game master plays a house too. What a device taps for another
+  house counts as an action of its own house.
+- **DECIDED** Anyone can undo any action in the Log. Later actions that would be impossible or come out differently
+  without it are listed in a warning; OK undoes them too, Cancel changes nothing.
+- **DECIDED** An undone step takes the later steps with it, but not what was done in between.
+- **DECIDED** Joining and starting a game can't be undone, nor can changes from before this version (their Log lines
+  don't hold the action).
+- **DECIDED** Two devices on the same step: only the first Next or Previous counts.
+- **DECIDED** Undo works from `history.jsonl`; `snapshots.json` is no longer written or read (an old one can be deleted).
 
 ## Not done yet
 

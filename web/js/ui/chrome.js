@@ -128,13 +128,13 @@ export function stepFrame(game, step, parts) {
   const n = neighbours(step.id, game.round, game);
   return `<main class="k-main" style="flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:12px 20px">
     <div class="k-steprow" style="display:flex;align-items:center;gap:10px;height:48px;flex:none">
-      <button type="button" ${act('step/prev')} style="flex:none;min-width:168px;min-height:48px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;border:1px solid #5a4330;background:#3b2a1d;color:#eadfc8;font-size:17px">${CHEV_L}Previous step</button>
+      <button type="button" ${act('step/prev', { from: step.id })} style="flex:none;min-width:168px;min-height:48px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;border:1px solid #5a4330;background:#3b2a1d;color:#eadfc8;font-size:17px">${CHEV_L}Previous step</button>
       ${fadedChip(n.before[0], 0.35, true)}${fadedChip(n.before[1], 0.6, true)}
     </div>
     ${stepCard(step, parts)}
     <div class="k-steprow" style="display:flex;align-items:center;gap:10px;height:48px;flex:none">
       ${fadedChip(n.after[0], 0.6, false)}${fadedChip(n.after[1], 0.35, false)}
-      <button type="button" ${act('step/next')} style="flex:none;min-width:168px;min-height:48px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;border:0;background:#c9a24c;color:#211710;font-size:17px;font-weight:600">Next step${CHEV_R}</button>
+      <button type="button" ${act('step/next', { from: step.id })} style="flex:none;min-width:168px;min-height:48px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;border:0;background:#c9a24c;color:#211710;font-size:17px;font-weight:600">Next step${CHEV_R}</button>
     </div>
   </main>`;
 }
