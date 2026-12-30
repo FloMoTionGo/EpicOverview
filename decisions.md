@@ -58,7 +58,7 @@ words on each Round step with its board (`--text` prints both, `--tabs` checks t
   Round 1 starts at Planning 1 and skips Westeros and Diplomacy. Next step after End 2 starts the next round.
 - **DECIDED** A new round puts the revealed Westeros cards on their discard piles and clears the per-round flags:
   council powers used, Master of Laws, peeks, deck IV result, the Blade's ban, and all "who has acted" records.
-- **DECIDED** Step moves (Next, Previous, tapping a faded step) are logged, so the Log shows where the table was.
+- **DECIDED 2026-12-30** Step moves (Next, Previous, tapping a faded step) are no longer in the Log; the start of a round is.
 - **DECIDED** Reminder-only steps (your comments: Raid, Consolidate, Mustering, Clash of Kings, orders) have no house
   order, no per-house prompts and no "done" per house. Only these steps record per house: New loans (D6),
   Loan interest (D5), Executions (D3), Spend Gold (A5), Objectives (E1).
@@ -287,7 +287,9 @@ At the table buttons were tapped several times, and Undo hit other houses' chang
   house counts as an action of its own house.
 - **DECIDED** Anyone can undo any action in the Log. Later actions that would be impossible or come out differently
   without it are listed in a warning; OK undoes them too, Cancel changes nothing.
-- **DECIDED** An undone step takes the later steps with it, but not what was done in between.
+- **DECIDED** Next, Previous and taps on another step are not in the Log and Undo leaves them alone (Previous goes
+  back). The start of a round stays in the Log, once per round, and can be undone: it clears the round, and Previous
+  can't go back past it. Replays still show every step.
 - **DECIDED** Joining and starting a game can't be undone, nor can changes from before this version (their Log lines
   don't hold the action).
 - **DECIDED** Two devices on the same step: only the first Next or Previous counts.

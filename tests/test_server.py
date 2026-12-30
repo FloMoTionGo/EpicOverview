@@ -279,6 +279,12 @@ class UndoTests(ServerTestCase):
         self.assertEqual(doc["log"][3]["summary"], "Undone: Stark takes a castle. With it 1 later action that depended on it.")
         self.assertEqual(doc["log"][3]["houses"], ["Stark", "Tully"])
 
+    def test_moves_between_steps_are_not_counted(self):
+        self.act(3, {"round": 1, "step": "P2"}, summary="Next step.", kind="move")
+        status, doc = self.undo(4, {"round": 1}, 3, 4)
+        self.assertEqual(doc["log"][-1]["summary"], "Undone: Tully builds a Port.")
+        self.assertEqual([e["undone"] for e in doc["log"]], [False, False, True, True, False])
+
     def test_a_stale_undo_changes_nothing(self):
         before = self.state()
         status, doc = self.undo(2, {"round": 1}, 2)

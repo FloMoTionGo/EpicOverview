@@ -2,7 +2,7 @@
 import { HOUSES, HOUSE_IDS, LOAN_CARDS, STOCK, SUPPLY_POOL, houseName, sigil, loanImage } from '../core/data.js';
 import { loansOf, bankLeft, suppliesUsed } from '../core/rules.js';
 import { stepById } from '../core/steps.js';
-import { undoable } from '../core/undo.js';
+import { undoable, isMove } from '../core/undo.js';
 import { frame, header, RING } from '../ui/chrome.js';
 import { esc, act, BAR } from '../ui/kit.js';
 import { api } from '../api.js';
@@ -86,7 +86,7 @@ const timeOf = (iso) => (iso ? iso.slice(11, 16) : '');
 export function renderLog(ctx) {
   const g = ctx.game;
   const filter = ctx.ui.logFilter || 'all';
-  const all = ctx.log.slice().reverse();
+  const all = ctx.log.filter((e) => !isMove(e)).reverse();
   const shown = all.filter((e) => filter === 'all' || (filter === 'round' ? e.round === g.round : e.kind === filter));
   const chips = CHIPS.map(([k, name]) => `<button type="button" aria-pressed="${k === filter}" ${act('ui/set', { logFilter: k })} style="min-height:44px;padding:0 16px;border-radius:22px;font:600 15px ${BAR};${k === filter ? 'border:0;background:#e8d7ae;color:#2a2017' : 'border:1px solid #5a4330;background:#3b2a1d;color:#eadfc8'}">${name}</button>`).join('');
   const can = ctx.replay ? new Set() : undoable(ctx.log);

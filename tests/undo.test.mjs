@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { newGame } from '../web/js/core/model.js';
 import { reduce, RuleError } from '../web/js/core/reducer.js';
-import { planUndo, undoable, lastOwn, baseVersion } from '../web/js/core/undo.js';
+import { planUndo, undoable, lastOwn, baseVersion, isMove } from '../web/js/core/undo.js';
 import { logAt } from '../web/js/core/replay.js';
 import { HOUSE_IDS, STOCK, ROLES, LOAN_CARDS } from '../web/js/core/data.js';
 import { STEP_IDS } from '../web/js/core/steps.js';
+import { renderLog } from '../web/js/views/other.js';
 
 const cards = JSON.parse(readFileSync(new URL('../web/data/westeros.json', import.meta.url), 'utf8')).cards;
 
@@ -52,7 +53,7 @@ test('the newest action goes back to exactly the game before it', () => {
   const t = new Table();
   t.do(castles('greyjoy'));
   const before = t.game;
-  for (const a of [castles('tully'), { type: 'step/next' }, { type: 'loan/take', kind: 'red', house: 'tully' }, take('port', 'arryn'),
+  for (const a of [castles('tully'), { type: 'loan/take', kind: 'red', house: 'tully' }, take('port', 'arryn'),
     { type: 'council/assign', role: 'hand', house: 'bolton' }, { type: 'win/confirm', house: 'red', reason: 'x' }]) {
     t.alone(t.do(a));
     assert.deepEqual(bare(t.game), bare(before), a.type);
@@ -111,19 +112,50 @@ test('levels build on each other, and a break names the level it broke', () => {
   assert.deepEqual(t.alone(broke).relations, { 'arryn|tully': 2 });
 });
 
-test('undoing an old step takes the later steps with it, but not what was done meanwhile', () => {
+test('Next, Previous and step taps are not in the Log and not undone; Undo reaches past them', () => {
   const t = new Table();
-  const first = t.do({ type: 'step/next' });
-  const loan = t.do({ type: 'loan/take', kind: 'gold', house: 'tully' });
-  const second = t.do({ type: 'step/next' });
+  const a = t.do(castles('tully'));
+  const moves = [{ type: 'step/next' }, { type: 'step/next' }, { type: 'step/prev' }, { type: 'step/goto', step: 'A5' }].map((x) => t.do(x));
+  assert.ok(moves.every(isMove));
+  assert.deepEqual([...undoable(t.log)], [a.id]);
+  assert.equal(lastOwn(t.log, 'greyjoy').id, a.id);
+  assert.throws(() => t.plan(moves[0].id), RuleError);
+  const html = renderLog({ game: t.game, log: t.log, house: 'greyjoy', ui: {} });
+  assert.match(html, /Tully castles/);
+  assert.match(html, />3 changes shown</);                         // new game, start, castles
+  assert.doesNotMatch(html, /Next step|Back to |Went to /);
+  assert.equal(t.alone(a).step, 'A5');                             // the table stays where it is
+});
+
+test('the start of a round is in the Log and can be undone: back to the last step, later changes stay', () => {
+  const t = new Table();
+  t.do({ type: 'council/assign', role: 'coin', house: 'martell' });
+  t.do({ type: 'council/use', role: 'coin' });
+  t.do({ type: 'step/goto', step: 'E2' });
+  const start = t.do({ type: 'step/next' });
+  assert.equal(start.summary.slice(0, 15), 'Round 2 starts:');
+  t.do({ type: 'step/next' });
   t.do(castles('red'));
-  const p = t.undo(first);
-  assert.deepEqual(p.also.map((e) => e.id), [second.id]);
-  assert.equal(t.game.step, 'P1');
-  assert.equal(t.game.houses.red.castles, 2);
-  assert.equal(t.game.loans.held['gold-1'], 'tully');
-  assert.deepEqual(t.game.records, { P2: { tully: 'gold' } });     // still recorded where the table stood then
-  assert.ok(!t.log.find((e) => e.id === loan.id).undone);
+  const again = t.do({ type: 'council/use', role: 'coin' });       // only possible because the round was new
+  const p = t.undo(start);
+  assert.deepEqual(p.also.filter((e) => !isMove(e)).map((e) => e.id), [again.id]);
+  assert.deepEqual([t.game.round, t.game.step, t.game.houses.red.castles, t.game.councilUsed], [1, 'E2', 2, { coin: true }]);
+});
+
+test('undoing Clash of Kings does not move the table, although its round skips a step', () => {
+  for (let seed = 1; ; seed++) {
+    const t = new Table(seed);
+    t.do({ type: 'step/goto', step: 'E2' }); t.do({ type: 'step/next' });
+    for (const deck of [1, 2]) t.do({ type: 'westeros/reveal', deck });
+    const r3 = t.do({ type: 'westeros/reveal', deck: 3 });
+    if (!t.game.westeros.trackBid) continue;
+    t.do({ type: 'step/goto', step: 'W6' }); t.do({ type: 'step/next' });
+    assert.equal(t.game.step, 'D1');
+    t.do({ type: 'step/next' });
+    assert.equal(t.alone(r3).step, 'D2');
+    assert.equal(t.game.westeros.trackBid, false);
+    break;
+  }
 });
 
 test('Westeros cards: what was decided about a card goes with the card', () => {
@@ -190,11 +222,15 @@ test('two devices on the same step: the second Next or Previous is refused', () 
 
 test('the replayed Log marks every entry an undo took back', () => {
   const t = new Table();
-  const a = t.do({ type: 'step/next' });
-  const b = t.do({ type: 'step/next' });
+  t.do(castles('red', 1));
+  const a = t.do(castles('tully'));
+  const b = t.do(castles('tully', -1));
+  t.do(castles('tully', -1));
+  const c = t.log.at(-1);
   t.undo(a);
   const log = logAt(t.frames, t.frames.length - 1);
-  assert.deepEqual(log.filter((e) => e.undone).map((e) => e.id), [a.id, b.id]);
+  assert.deepEqual(log.filter((e) => e.undone).map((e) => e.id), [a.id, c.id]);
+  assert.ok(!log.find((e) => e.id === b.id).undone);
   assert.ok(!logAt(t.frames, t.frames.length - 2).some((e) => e.undone));
 });
 
@@ -232,9 +268,11 @@ test('random games: undos at any place keep the game sound', () => {
       if (n % 8 !== 7) continue;
       const can = [...undoable(t.log)];
       const id = rnd(2) ? can[can.length - 1 - rnd(Math.min(6, can.length))] : any(can);
+      const here = t.game;
       const p = t.undo(t.log.find((e) => e.id === id));            // throws when playing it again doesn't add up
       undone += 1;
-      if (p.also.length) together += 1;
+      if (!p.entry.action.type.startsWith('step/')) assert.deepEqual([t.game.step, t.game.round, p.also.filter(isMove)], [here.step, here.round, []]);
+      if (p.also.some((e) => !isMove(e))) together += 1;
       const g = t.game;
       for (const s of STOCK) assert.ok(g.stock[s.id].left >= 0 && g.stock[s.id].left <= s.total, s.id);
       for (const h of HOUSE_IDS) for (const f of ['castles', 'vp', 'supply']) assert.ok(g.houses[h][f] >= 0, `${h} ${f}`);

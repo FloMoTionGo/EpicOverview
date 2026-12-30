@@ -1,6 +1,7 @@
 // reduce(game, action, ctx) -> { game, entry }. Pure: the input game is never changed.
 // ctx = { house, cards } — the house this device plays and the Westeros card list (for names and values).
-// Every action produces one log entry { summary, kind, houses }.
+// Every action produces one log entry { summary, kind, houses }. Kind 'move' (another step of the same round) is kept
+// for replays and Undo, but the Log doesn't show it.
 import { HOUSE_IDS, ROLE, ROLES, TRACK, LEVELS, BREAK_COST, LOAN, STOCK_ITEM, SUPPLY_MAX, HOLDING_CELLS, houseName } from './data.js';
 import { pairKey, level, raiseBlock, lowerBlock, breakBlock, marriageBlock } from './rules.js';
 import { draw, shuffle, revealBlock, bidOnTracks } from './westeros.js';
@@ -98,7 +99,7 @@ const handlers = {
   'step/goto'(g, a) {
     stepById(a.step) || fail(`Unknown step: ${a.step}`);
     g.step = stepById(a.step).id;
-    return entry(`Went to ${stepById(a.step).label}: ${stepById(a.step).title}.`, 'step');
+    return entry(`Went to ${stepById(a.step).label}: ${stepById(a.step).title}.`, 'move');
   },
   'step/next'(g, a, ctx) {
     sameStep(g, a);
@@ -110,7 +111,7 @@ const handlers = {
     }
     g.step = next.id;
     const s = stepById(next.id);
-    return entry(next.newRound ? `Round ${g.round} starts: ${s.label}, ${s.title}.` : `Next step: ${s.label}, ${s.title}.`, 'step');
+    return entry(next.newRound ? `Round ${g.round} starts: ${s.label}, ${s.title}.` : `Next step: ${s.label}, ${s.title}.`, next.newRound ? 'step' : 'move');
   },
   'step/prev'(g, a) {
     sameStep(g, a);
@@ -118,7 +119,7 @@ const handlers = {
     if (!prev) fail('This is the first step of the round.');
     g.step = prev;
     const s = stepById(prev);
-    return entry(`Back to ${s.label}, ${s.title}.`, 'step');
+    return entry(`Back to ${s.label}, ${s.title}.`, 'move');
   },
 
   'house/adjust'(g, a) {

@@ -2,7 +2,7 @@
 // A change made on an outdated version gets a 409; the store reloads, re-applies the action and retries.
 // Replays: a game's history from the server, stepped through on this device only (nothing is sent).
 import { reduce, RuleError } from './core/reducer.js';
-import { planUndo, baseVersion, undoable, lastOwn } from './core/undo.js';
+import { planUndo, baseVersion, undoable, lastOwn, isMove } from './core/undo.js';
 import { newGame, exampleGame, upgradeGame } from './core/model.js';
 import { api, API_BASE } from './api.js';
 
@@ -223,7 +223,7 @@ export const store = {
         this.say(e instanceof RuleError ? e.message : 'Could not reach the server. Nothing was changed; tap again.');
         return { ok: false };
       }
-      if (plan.also.some((e) => !agreed.includes(e.id))) return { ok: false, ask: plan };
+      if (plan.also.some((e) => !isMove(e) && !agreed.includes(e.id))) return { ok: false, ask: { entry: plan.entry, also: plan.also.filter((e) => !isMove(e)) } };
       const r = await this.post('api/undo', { baseVersion: this.version, state: plan.game, undoes: [id, ...plan.also.map((e) => e.id)], house: this.house });
       if (r.status === 200) {
         Object.assign(this, { version: r.body.version, game: upgradeGame(r.body.game, this.cards), log: r.body.log, message: '' });
