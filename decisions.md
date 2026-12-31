@@ -1,6 +1,7 @@
 # EPIC Overview — decisions and guesses (build night 2026-11-12/13)
 
-You asked me to work through `tasks/todo.md` without stopping and to collect every guess here.
+You asked me to work through `tasks/todo.md` without stopping and to collect every guess here. (The finished plans in
+`tasks/`, the creator's feedback note and the mock-up page were removed on 2026-12-31; git has them up to 4c4997f.)
 Each entry says what I decided and where it lives. Tags:
 
 - **GUESS** — a rule or number I had to assume. Please check these first.
@@ -254,7 +255,6 @@ have the old wording; tell me if the canvas should follow):
 
 ## Feedback from the creator (2026-11-13)
 
-Tasks and the full list of choices: `tasks/feedback-plan.md`, `tasks/feedback-todo.md`.
 - **DECIDED** Westeros 2 is gone: each Deck step (I–IV) shows a face-down card with **Reveal**; the card takes its
   place. Face down, a Deck step shows nothing of the card: no name, picture, mode, guide or "Cards that can act
   now". The Master of Laws strip sits on all four Deck steps; the round target only on Deck IV with a bid card.

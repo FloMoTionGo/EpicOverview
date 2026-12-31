@@ -39,6 +39,7 @@ Done items are removed; details for the rule guesses are in `decisions.md`.
 - [ ] A timed two-device Diplomacy walkthrough (needs two people)
 - [ ] A real game with the new line-ups: the base game, Mother of Dragons with vassals, Full EPIC with Targaryen
 - [ ] A fresh-context review of the step texts against the rulebook
+- [ ] A first start on another computer with nothing but the README
 
 ## Known issues
 
