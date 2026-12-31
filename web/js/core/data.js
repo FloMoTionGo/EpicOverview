@@ -1,16 +1,22 @@
 // Fixed game data shared by the browser and the Node tests.
 // Values follow the canvas "EPIC Overview layouts" and the EPIC rules (see decisions.md).
 
+// Every house the app knows. A game has a line-up of them (core/setup.js); use housesOf(game) for its houses.
+// The order is the one on screen. Saved games name a pair of houses in this order ("lannister|tyrell"), so a new
+// house may go in anywhere, but the houses that are here must keep their order.
 export const HOUSES = [
   { id: 'lannister', name: 'Lannister', color: '#a3262a' },
   { id: 'tyrell', name: 'Tyrell', color: '#4d7a2c' },
   { id: 'bolton', name: 'Bolton', color: '#b56a73' },
+  { id: 'stark', name: 'Stark', color: '#b9bec4' },
   { id: 'arryn', name: 'Arryn', color: '#5d8fc4' },
   { id: 'martell', name: 'Martell', color: '#d27a2c' },
   { id: 'greyjoy', name: 'Greyjoy', color: '#8a8d91' },
   { id: 'red', name: 'Red Targaryen', color: '#8a1520' },
+  { id: 'targaryen', name: 'Targaryen', color: '#5b2a6e' },
   { id: 'tully', name: 'Tully', color: '#2c4f86' },
-  { id: 'white', name: 'White Targaryen', color: '#d8d2c4' }
+  { id: 'white', name: 'White Targaryen', color: '#d8d2c4' },
+  { id: 'baratheon', name: 'Baratheon', color: '#d6b21f' }
 ];
 export const HOUSE_IDS = HOUSES.map((h) => h.id);
 export const HOUSE = Object.fromEntries(HOUSES.map((h) => [h.id, h]));
@@ -27,6 +33,17 @@ export const ROLES = [
   { id: 'maester', name: 'Grand Maester', short: 'Maester', card: 'Grand Maester', once: true }
 ];
 export const ROLE = Object.fromEntries(ROLES.map((r) => [r.id, r]));
+
+// What each seat does, EPIC p. 8 and the Small Council cards.
+export const ROLE_TEXT = {
+  hand: 'Gain 2 Power when you take this title. In every bid you win ties against houses without the Iron Throne.',
+  kingsguard: 'Once per round, after the House cards are revealed: add 1 sword or 1 tower icon.',
+  coin: 'Gain 1 Gold in the Gain Power step, and 1 more Gold from every loan you take.',
+  laws: 'Once per round: discard a card revealed from Westeros deck I, II or III and replace it with the next one.',
+  whispers: 'At the start of the Diplomacy phase: draw 2 Intrigue cards and discard 1.',
+  ships: 'Once per round: use a normal sea order as the same special order. One of your sea armies may hold 1 more unit (at most 4).',
+  maester: 'Once per round: look at the top card of any two Westeros decks.'
+};
 
 // The three dominance tokens: the app records only who holds each (Houses tab), not the track order.
 export const TRACKS = [
@@ -75,4 +92,3 @@ export const SUPPLY_MAX = 3;
 export const HOLDING_CELLS = 2;
 
 export const ORDER_TYPES = ['Raid', 'March', 'Support', 'Defense', 'Consolidate Power'];
-export const ROUNDS = 12;

@@ -1,5 +1,5 @@
 {
-  "source": "card images in web/assets/cards/westeros (copied from EPIC Westeros Cards by tools/build_assets.py)",
+  "source": "card images in web/assets/cards/westeros (copied from EPIC Westeros Cards by tools/build_assets.py) and web/assets/cards/targaryen (tools/build_house_art.py)",
   "cards": [
     {
       "id": "1-new-information-1",
@@ -563,6 +563,138 @@
       "image": "cards/westeros/4-winter-is-coming-iv",
       "reshuffle": true,
       "targaryen": false,
+      "bid": null
+    },
+    {
+      "id": "allies-from-the-bay",
+      "deck": 5,
+      "name": "Allies from the Bay",
+      "value": null,
+      "text": "Place 1 Loyalty token on Flint's Finger.\nTargaryen may discard 1 Power to place a Loyalty token on either Fairmarket or Banefort.",
+      "image": "cards/targaryen/allies-from-the-bay",
+      "reshuffle": false,
+      "targaryen": true,
+      "bid": null
+    },
+    {
+      "id": "domestic-disputes",
+      "deck": 5,
+      "name": "Domestic Disputes",
+      "value": null,
+      "text": "Targaryen may discard 1 Power to choose up to 4 other houses. Place 1 Loyalty token on the home area of each.",
+      "image": "cards/targaryen/domestic-disputes",
+      "reshuffle": false,
+      "targaryen": true,
+      "bid": null
+    },
+    {
+      "id": "empty-promises",
+      "deck": 5,
+      "name": "Empty Promises",
+      "value": null,
+      "text": "Place 1 Loyalty token on Stony Shore.\nTargaryen may discard 1 Power to place a Loyalty token on either Kingsroad or Moat Cailin.",
+      "image": "cards/targaryen/empty-promises",
+      "reshuffle": false,
+      "targaryen": true,
+      "bid": null
+    },
+    {
+      "id": "fire-made-flesh",
+      "deck": 5,
+      "name": "Fire Made Flesh",
+      "value": null,
+      "text": "Place 1 Loyalty token on Cider Hall.\nTargaryen may either destroy one Dragon and place it next to the Dragon strength track, which gives all Dragons +1 strength for good, or place a destroyed Dragon in their home area.",
+      "image": "cards/targaryen/fire-made-flesh",
+      "reshuffle": false,
+      "targaryen": true,
+      "bid": null
+    },
+    {
+      "id": "hunt-for-the-supporters",
+      "deck": 5,
+      "name": "Hunt for the Supporters",
+      "value": null,
+      "text": "Place 1 Loyalty token on Lannisport and Prince's Pass.\nThe holders of the Iron Throne, the Valyrian Steel Blade and the Messenger Raven, in this order, each move a Loyalty token to an area they control. Targaryen may cancel each move as it happens by discarding 2 Power.",
+      "image": "cards/targaryen/hunt-for-the-supporters",
+      "reshuffle": false,
+      "targaryen": true,
+      "bid": null
+    },
+    {
+      "id": "playing-with-fire",
+      "deck": 5,
+      "name": "Playing With Fire",
+      "value": null,
+      "text": "Place 1 Loyalty token on Harrenhal and The Arbor.\nTargaryen may discard 1 Power to choose 1 uncontrolled land area and 1 other player. Place 1 Loyalty token and 1 unit of that player (of their choice) in that area.",
+      "image": "cards/targaryen/playing-with-fire",
+      "reshuffle": false,
+      "targaryen": true,
+      "bid": null
+    },
+    {
+      "id": "scattering-dissent",
+      "deck": 5,
+      "name": "Scattering Dissent",
+      "value": null,
+      "text": "Place 1 Loyalty token on Dreadfort and Oldtown.\nIn reverse Throne order, each player moves a Loyalty token into an adjacent area, if able. Targaryen may cancel each move as it happens by discarding 1 Power.",
+      "image": "cards/targaryen/scattering-dissent",
+      "reshuffle": false,
+      "targaryen": true,
+      "bid": null
+    },
+    {
+      "id": "southron-ambitions",
+      "deck": 5,
+      "name": "Southron Ambitions",
+      "value": null,
+      "text": "Place 1 Loyalty token on Searoad Marches and Dornish Marches.\nTargaryen may discard 1 Power to place a Loyalty token on either Blackwater or The Boneway.",
+      "image": "cards/targaryen/southron-ambitions",
+      "reshuffle": false,
+      "targaryen": true,
+      "bid": null
+    },
+    {
+      "id": "stronghold-of-resistance",
+      "deck": 5,
+      "name": "Stronghold of Resistance",
+      "value": null,
+      "text": "Place 1 Loyalty token on Seagard.\nTargaryen may discard 1 Power to place a Loyalty token on either Golden Tooth or White Harbor.",
+      "image": "cards/targaryen/stronghold-of-resistance",
+      "reshuffle": false,
+      "targaryen": true,
+      "bid": null
+    },
+    {
+      "id": "the-long-plan",
+      "deck": 5,
+      "name": "The Long Plan",
+      "value": null,
+      "text": "Place 1 Loyalty token on Queenscrown and Yronwood.\nTargaryen may discard 1 Power to choose 1 other player, who places 1 Loyalty token in each of 2 different land areas.",
+      "image": "cards/targaryen/the-long-plan",
+      "reshuffle": false,
+      "targaryen": true,
+      "bid": null
+    },
+    {
+      "id": "watering-the-seed",
+      "deck": 5,
+      "name": "Watering the Seed",
+      "value": null,
+      "text": "Targaryen may discard Power equal to their current position on the victory track to place 1 Loyalty token on each of 2 different land areas they don't control next to a river.",
+      "image": "cards/targaryen/watering-the-seed",
+      "reshuffle": false,
+      "targaryen": true,
+      "bid": null
+    },
+    {
+      "id": "word-spreads-quickly",
+      "deck": 5,
+      "name": "Word Spreads Quickly",
+      "value": null,
+      "text": "Place 1 Loyalty token on Duskendale and Three Towers.\nIn Throne order, each player moves a Loyalty token to an adjacent area, if able. Targaryen may cancel each move as it happens by discarding 2 Power.",
+      "image": "cards/targaryen/word-spreads-quickly",
+      "reshuffle": false,
+      "targaryen": true,
       "bid": null
     }
   ]

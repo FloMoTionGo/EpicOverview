@@ -19,7 +19,7 @@ async function fetchInTime(url, options = {}) {
 }
 
 export const store = {
-  version: 0, game: null, log: [], cards: [], cardById: {},
+  version: 0, game: null, log: [], cards: [], cardById: {}, houseCards: {},
   house: null, online: false, message: '', listeners: new Set(),
   deviceId: '', joinUrl: '',
   games: null,                       // GET api/games: { current, past }
@@ -39,7 +39,9 @@ export const store = {
     }
     const fromUrl = new URLSearchParams(location.search).get('house');
     if (fromUrl) this.setHouse(fromUrl);
-    const data = await fetch('data/westeros.json').then((r) => r.json());
+    // the pictures of the House cards are for the Glossary only: the app works without them
+    const [data, houseCards] = await Promise.all([fetch('data/westeros.json').then((r) => r.json()), fetch('data/house-cards.json').then((r) => r.json()).catch(() => ({}))]);
+    this.houseCards = houseCards;
     this.cards = data.cards;
     this.cardById = Object.fromEntries(this.cards.map((c) => [c.id, c]));
     await this.reload();
@@ -142,7 +144,7 @@ export const store = {
     if (r.status === 200) this.saved.push(summary);
     return r.status === 200;
   },
-  newGame() { return this.replaceGame(newGame({ cards: this.cards, seed: Date.now() >>> 0 }), 'New game: gathering at the table.', 'new'); },
+  newGame(setup) { return this.replaceGame(newGame({ cards: this.cards, seed: Date.now() >>> 0, setup }), 'New game: gathering at the table.', 'new'); },
   exampleGame() { return this.replaceGame(exampleGame({ cards: this.cards }), 'Loaded the round 4 example from the canvas.', 'example'); },
 
   // Pick the house this device plays; while the table gathers, tell the others too.

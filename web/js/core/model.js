@@ -1,27 +1,17 @@
 // Building a game: a new game, and the round-4 example that the canvas boards show.
-import { HOUSE_IDS, ROLES, STOCK } from './data.js';
+import { ROLES, STOCK } from './data.js';
 import { buildDecks, rngNext, bidOnTracks } from './westeros.js';
-import { canonicalStep } from './steps.js';
+import { canonicalStep, firstStepId } from './steps.js';
+import { legacySetup, startHolders, hasExtra, isPlayer } from './setup.js';
 
-export const SCHEMA = 1;
-
-// Dowry card per house (EPIC dowry cards belong to the original houses; see decisions.md).
-export const DOWRY = {
-  lannister: 'Masters of Intrigue',
-  tyrell: 'Fruits of the Reach',
-  bolton: 'The North Remembers',
-  arryn: 'Knights of the Vale',
-  martell: 'Unbowed, Unbent, Unbroken',
-  greyjoy: 'The Old Ways',
-  tully: 'Lords of the Rivers',
-  white: 'Claim to the Throne',
-  red: 'Blood of Kings'
-};
+export const SCHEMA = 2;               // 2: the game has a line-up (setup), see core/setup.js
 
 // A game written by an older version of the app: fill in what it lacks. Runs on every game the store reads
 // (state, replay frames) and inside the reducer, so screens and rules never see a half-old game. Mutates g.
 export function upgradeGame(g, cards = []) {
   if (!g || typeof g !== 'object') return g;
+  if (!g.setup) g.setup = legacySetup();                          // from before line-ups: the first table
+  for (const k of ['used', 'broke', 'commanders']) if (!g[k]) g[k] = {};
   if (g.step) g.step = canonicalStep(g.step);                     // retired steps W2, D4
   if (!g.tracks) g.tracks = { throne: null, blade: null, raven: null };
   const w = g.westeros;
@@ -38,37 +28,43 @@ export function upgradeGame(g, cards = []) {
   return g;
 }
 
-function blankHouse() {
-  return { castles: 1, vp: 0, obj: 0, supply: 0, ring: true };
-}
+const blankHouse = (vp, ring) => ({ castles: 1, vp, obj: 0, supply: 0, ring });
 
-export function newGame({ cards = [], seed = 20261112 } = {}) {
+export function newGame({ cards = [], seed = 20261112, setup = legacySetup() } = {}) {
   const rng = { seed };
   const g = {
     schema: SCHEMA,
+    setup,
     // 'gathering' until someone presses Start the game; joined: device id -> house it plays
     phase: 'gathering',
     joined: {},
     round: 1,
-    step: 'P1',
-    houses: Object.fromEntries(HOUSE_IDS.map((h) => [h, blankHouse()])),
+    step: null,
+    // Targaryen starts with 1 Victory Point for Pentos (Mother of Dragons p. 7)
+    houses: Object.fromEntries([...setup.houses.map((h) => [h, blankHouse(h === 'targaryen' ? 1 : 0, true)]), ...setup.vassals.map((h) => [h, blankHouse(0, false)])]),
+    commanders: {},                    // vassal -> the house that commands it this round
     council: Object.fromEntries(ROLES.map((r) => [r.id, null])),
     councilUsed: {},
-    tracks: { throne: null, blade: null, raven: null },
+    tracks: startHolders(setup),
     relations: {},
     changed: {},
     married: {},
-    dowries: Object.fromEntries(HOUSE_IDS.map((h) => [h, null])),
+    dowries: {},                       // house -> who got its dowry card, null while it still has it
     hostages: [],
     loans: { held: {} },
     stock: Object.fromEntries(STOCK.map((s) => [s.id, { left: s.total, by: [] }])),
-    westeros: buildDecks(cards, rng),
+    used: {},                          // once-per-game abilities: 'house.ability' -> round
+    broke: {},                         // houses that broke a Diplomatic Level -> round
+    westeros: null,
     records: {},
     bannedOrder: null,
     winner: null,
     seed: rng.seed,
     nextId: 1
   };
+  g.westeros = buildDecks(cards, rng, { targaryen: isPlayer(g, 'targaryen') });
+  g.step = firstStepId(1, g);
+  g.dowries = Object.fromEntries(setup.houses.filter((h) => hasExtra(g, h, 'dowry')).map((h) => [h, null]));
   rngNext(rng);
   g.seed = rng.seed;
   return g;

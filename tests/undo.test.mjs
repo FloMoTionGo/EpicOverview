@@ -3,13 +3,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { newGame } from '../web/js/core/model.js';
+import { legacySetup } from '../web/js/core/setup.js';
 import { reduce, RuleError } from '../web/js/core/reducer.js';
 import { planUndo, undoable, lastOwn, baseVersion, isMove } from '../web/js/core/undo.js';
 import { logAt } from '../web/js/core/replay.js';
-import { HOUSE_IDS, STOCK, ROLES, LOAN_CARDS } from '../web/js/core/data.js';
+import { STOCK, ROLES, LOAN_CARDS } from '../web/js/core/data.js';
 import { STEP_IDS } from '../web/js/core/steps.js';
 import { renderLog } from '../web/js/views/other.js';
 
+const HOUSES = legacySetup().houses;
 const cards = JSON.parse(readFileSync(new URL('../web/data/westeros.json', import.meta.url), 'utf8')).cards;
 
 // A table the way server.py keeps it: the game, the Log and one frame per version.
@@ -204,7 +206,7 @@ test('the Undo button takes the newest standing action of the own house, whateve
   t.undo(a);
   assert.equal(lastOwn(t.log, 'tully'), null);
   assert.equal(lastOwn(t.log, 'arryn'), null);
-  assert.deepEqual(HOUSE_IDS.filter((h) => t.game.houses[h].castles !== 1), ['red']);
+  assert.deepEqual(HOUSES.filter((h) => t.game.houses[h].castles !== 1), ['red']);
 });
 
 test('what stays: the start of the game, undos, and everything before an entry without an action', () => {
@@ -262,12 +264,12 @@ test('random games: undos at any place keep the game sound', () => {
     let x = seed * 7919;
     const rnd = (n) => { x = (Math.imul(x, 1103515245) + 12345) >>> 0; return (x >>> 8) % n; };
     const any = (list) => list[rnd(list.length)];
-    const house = () => any(HOUSE_IDS);
+    const house = () => any(HOUSES);
     const t = new Table(seed);
     const make = () => any([
       () => ({ type: 'step/next' }), () => ({ type: 'step/next' }), () => ({ type: 'step/prev' }), () => ({ type: 'step/goto', step: any(STEP_IDS) }), () => ({ type: 'step/goto', step: any(STEP_IDS), round: t.game.round + any([-1, 1, 1]) }),
       () => ({ type: 'house/adjust', house: house(), field: any(['castles', 'vp', 'supply']), delta: any([1, 1, -1]) }),
-      () => ({ type: 'council/assign', role: any(ROLES).id, house: any([...HOUSE_IDS, null]) }), () => ({ type: 'council/use', role: any(ROLES).id }),
+      () => ({ type: 'council/assign', role: any(ROLES).id, house: any([...HOUSES, null]) }), () => ({ type: 'council/use', role: any(ROLES).id }),
       () => ({ type: 'track/assign', track: any(['throne', 'blade', 'raven']), house: house() }),
       () => ({ type: any(['relation/raise', 'relation/raise', 'relation/lower']), a: house(), b: house() }),
       () => { const a = house(); return { type: 'relation/break', a, b: house(), breaker: a }; },
@@ -296,7 +298,7 @@ test('random games: undos at any place keep the game sound', () => {
       if (p.also.length) together += 1;
       const g = t.game;
       for (const s of STOCK) assert.ok(g.stock[s.id].left >= 0 && g.stock[s.id].left <= s.total, s.id);
-      for (const h of HOUSE_IDS) for (const f of ['castles', 'vp', 'supply']) assert.ok(g.houses[h][f] >= 0, `${h} ${f}`);
+      for (const h of HOUSES) for (const f of ['castles', 'vp', 'supply']) assert.ok(g.houses[h][f] >= 0, `${h} ${f}`);
       for (const d of [1, 2, 3, 4]) {
         const w = g.westeros, piles = [...w.decks[d].draw, ...w.decks[d].discard];
         const later = Object.entries(g.rounds || {}).filter(([r]) => r > g.round).map(([, x]) => x.westeros.revealed[d]);   // cards wait in their round
@@ -307,7 +309,7 @@ test('random games: undos at any place keep the game sound', () => {
       assert.equal(new Set(seats).size, seats.length);
       assert.ok(Object.keys(g.loans.held).every((l) => LOAN_CARDS.some((c) => c.id === l)));
       // castles count nothing but the castle taps that still stand
-      for (const h of HOUSE_IDS) {
+      for (const h of HOUSES) {
         const sum = t.log.filter((e) => !e.undone && e.action && e.action.field === 'castles' && e.action.house === h).reduce((k, e) => k + e.action.delta, 1);
         assert.equal(g.houses[h].castles, sum, `${h} castles`);
       }

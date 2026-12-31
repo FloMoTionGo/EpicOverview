@@ -1,7 +1,8 @@
 // Loans, Market, Log, choose-your-house and setup screens (canvas boards of the same names).
-import { HOUSES, HOUSE_IDS, LOAN_CARDS, STOCK, SUPPLY_POOL, houseName, sigil, loanImage } from '../core/data.js';
+import { LOAN_CARDS, STOCK, SUPPLY_POOL, houseName, sigil, loanImage } from '../core/data.js';
 import { loansOf, bankLeft, suppliesUsed } from '../core/rules.js';
 import { stepById } from '../core/steps.js';
+import { on, housesOf, playersOf, isPlayer } from '../core/setup.js';
 import { undoable, isMove } from '../core/undo.js';
 import { frame, header, RING } from '../ui/chrome.js';
 import { esc, act, BAR } from '../ui/kit.js';
@@ -18,7 +19,7 @@ export function renderLoans(ctx) {
       <img src="${t.img}" alt="${esc(t.label)}" style="width:100%;border-radius:8px;${t.owner || t.faded ? 'opacity:.4;filter:grayscale(.5)' : 'box-shadow:0 6px 14px rgba(0,0,0,.45)'}">
       ${t.owner ? `<img src="${sigil(t.owner)}" alt="" style="position:absolute;right:-4px;top:-6px;width:34px;height:34px">` : ''}
       <figcaption style="margin-top:4px;font:500 13px ${BAR};color:#b9a88a">${esc(t.caption)}</figcaption></figure>`).join('');
-  const owing = HOUSE_IDS.filter((h) => loansOf(g, h).length);
+  const owing = playersOf(g).filter((h) => loansOf(g, h).length);
   const ROWGRID = 'display:grid;grid-template-columns:200px 110px minmax(0,1fr) minmax(0,1fr) 120px;gap:12px';
   const rows = owing.map((h) => {
     const ls = loansOf(g, h);
@@ -35,7 +36,7 @@ export function renderLoans(ctx) {
       <span role="cell" style="font-size:16px;line-height:1.25">${esc(penalty)}</span>
       <span role="cell" style="font:600 18px ${BAR};color:#ead08a">${6 * ls.length} Gold</span></div>`;
   }).join('');
-  const none = HOUSE_IDS.filter((h) => !loansOf(g, h).length).map(houseName);
+  const none = playersOf(g).filter((h) => !loansOf(g, h).length).map(houseName);
   const body = `<main class="k-main k-loans" style="flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);padding:14px 20px;overflow:auto">
     <section aria-label="Loans" style="display:flex;flex-direction:column;gap:12px;min-height:0">
       <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap"><h1 style="margin:0;font-size:26px">In the bank</h1><span style="font:500 15px ${BAR};color:#b9a88a">${goldLeft} of 5 Gold loans, ${bank.red.length} of 5 Red loans left</span></div>
@@ -45,7 +46,7 @@ export function renderLoans(ctx) {
         <div role="row" class="k-owerow" style="${ROWGRID};padding:6px 4px;font:500 14px ${BAR};color:#b9a88a"><span role="columnheader">House</span><span role="columnheader">Loans</span><span role="columnheader">Owes each Diplomacy phase</span><span role="columnheader">While open</span><span role="columnheader">To pay back</span></div>
         ${rows || `<div style="padding:10px 4px;font-size:16px">Nobody holds a loan.</div>`}
       </div>
-      <p style="margin:0;font-size:15px;color:#b9a88a">${none.length ? 'No loans: ' + esc(none.join(', ')) + '.' : ''} Loans are taken and paid back in the Round tab, ${esc(stepById('D6').label)}.</p>
+      <p style="margin:0;font-size:15px;color:#b9a88a">${none.length ? 'No loans: ' + esc(none.join(', ')) + '.' : ''} Loans are taken and paid back in the Round tab, ${esc(stepById('D6', g).label)}.</p>
     </section></main>`;
   return frame({ game: g, house: ctx.house, tab: 'loans', body });
 }
@@ -53,6 +54,7 @@ export function renderLoans(ctx) {
 // ---------------- Market ----------------
 export function renderMarket(ctx) {
   const g = ctx.game;
+  const more = STOCK.filter((s) => s.group === 'merc' && on(g, s.id === 'support' ? 'tactics' : 'mercs'));
   const btn = 'flex:none;width:44px;height:44px;border-radius:50%;border:1px solid #5a4330;background:#3b2a1d;color:#eadfc8;font-size:20px;line-height:1';
   const line = (s, minHeight) => {
     const st = g.stock[s.id];
@@ -71,7 +73,7 @@ export function renderMarket(ctx) {
     <div class="k-marketgrid" style="flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start">
       <section aria-labelledby="m-build" style="${sec}"><h2 id="m-build" style="${h2}">Buildings</h2>${STOCK.filter((s) => s.group === 'build').map((s) => line(s, 62)).join('')}
         <p style="margin:6px 0 0;font-size:13px;color:#b9a88a">Count shows what is left. − takes one from the stock, + returns one.</p></section>
-      <section aria-labelledby="m-merc" style="${sec}"><h2 id="m-merc" style="${h2}">Mercenaries and more</h2>${STOCK.filter((s) => s.group === 'merc').map((s) => line(s, 50)).join('')}</section>
+      ${more.length ? `<section aria-labelledby="m-merc" style="${sec}"><h2 id="m-merc" style="${h2}">${more.length > 1 ? 'Mercenaries and more' : 'Tokens'}</h2>${more.map((s) => line(s, 50)).join('')}</section>` : ''}
       <section aria-labelledby="m-supply" style="${sec}">
         <div style="display:flex;align-items:center;gap:8px"><img src="assets/icons/token-supply.webp" alt="" style="width:26px;height:26px;object-fit:contain"><h2 id="m-supply" style="margin:0;flex:1;font-size:20px;font-style:italic;font-weight:400;color:#c9a24c">Supply tokens</h2></div>
         <div style="display:flex;align-items:baseline;gap:8px;margin-top:6px"><span style="font:600 34px ${BAR};line-height:1;color:#ead08a">${suppliesUsed(g)} / ${SUPPLY_POOL}</span><span style="font:500 14px ${BAR};color:#b9a88a">used / total</span></div>
@@ -81,18 +83,18 @@ export function renderMarket(ctx) {
 }
 
 // ---------------- Log ----------------
-const CHIPS = [['all', 'All changes'], ['round', 'This round'], ['relations', 'Relations'], ['loans', 'Loans'], ['houses', 'Houses'], ['westeros', 'Westeros']];
+const CHIPS = [['all', 'All changes'], ['round', 'This round'], ['relations', 'Relations', 'diplomacy'], ['loans', 'Loans', 'loans'], ['houses', 'Houses'], ['westeros', 'Westeros', 'westeros']];
 const timeOf = (iso) => (iso ? iso.slice(11, 16) : '');
 export function renderLog(ctx) {
   const g = ctx.game;
   const filter = ctx.ui.logFilter || 'all';
   const all = ctx.log.filter((e) => !isMove(e)).reverse();
   const shown = all.filter((e) => filter === 'all' || (filter === 'round' ? e.round === g.round : e.kind === filter));
-  const chips = CHIPS.map(([k, name]) => `<button type="button" aria-pressed="${k === filter}" ${act('ui/set', { logFilter: k })} style="min-height:44px;padding:0 16px;border-radius:22px;font:600 15px ${BAR};${k === filter ? 'border:0;background:#e8d7ae;color:#2a2017' : 'border:1px solid #5a4330;background:#3b2a1d;color:#eadfc8'}">${name}</button>`).join('');
+  const chips = CHIPS.filter(([, , need]) => !need || on(g, need)).map(([k, name]) => `<button type="button" aria-pressed="${k === filter}" ${act('ui/set', { logFilter: k })} style="min-height:44px;padding:0 16px;border-radius:22px;font:600 15px ${BAR};${k === filter ? 'border:0;background:#e8d7ae;color:#2a2017' : 'border:1px solid #5a4330;background:#3b2a1d;color:#eadfc8'}">${name}</button>`).join('');
   const can = ctx.replay ? new Set() : undoable(ctx.log);
   const limit = 200 * (1 + (ctx.ui.logMore || 0));
   const rows = shown.slice(0, limit).map((e) => {
-    const s = e.step ? stepById(e.step) : null;
+    const s = e.step ? stepById(e.step, g) : null;
     const where = `Round ${e.round ?? '–'}${s ? ', ' + s.label + ', ' + s.title : ''}`;
     const undone = e.undone;
     const pick = can.has(e.id) ? act('ui/set', { logPick: ctx.ui.logPick === e.id ? null : e.id }) : '';
@@ -121,9 +123,10 @@ export function renderLog(ctx) {
 
 // ---------------- Choose your house ----------------
 export function renderChoose(ctx) {
-  const pick = ctx.ui.choosePick || ctx.house || 'greyjoy';
+  const g = ctx.game;
+  const pick = [ctx.ui.choosePick, ctx.house].find((h) => isPlayer(g, h)) || playersOf(g)[0];
   const narrow = ctx.narrow;
-  const tiles = HOUSES.map((h) => {
+  const tiles = housesOf(g).map((h) => {
     const on = h.id === pick;
     const st = narrow
       ? 'min-width:0;min-height:112px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px 4px;border-radius:12px;color:#eadfc8;'
@@ -157,7 +160,7 @@ export function renderSetup(ctx, { menu } = {}) {
     <h1 style="margin:0;font-size:34px">${menu ? 'Start over?' : 'No game yet'}</h1>
     <p style="margin:0;max-width:560px;font-size:17px;color:#b9a88a">${menu ? 'A new game replaces the current one for every device. The current game moves to Games and replays, where you can watch it again.' : 'Start a new game for the table, or load the round 4 example that the canvas boards show.'}</p>
     <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">
-      <button type="button" ${act('game/new')} style="${b};border:0;background:#c9a24c;color:#211710">Start a new game</button>
+      <button type="button" ${act('setup/open', { fresh: true })} style="${b};border:0;background:#c9a24c;color:#211710">Start a new game</button>
       <button type="button" ${act('game/example')} style="${b};border:1px solid #5a4330;background:#3b2a1d;color:#eadfc8">Load the round 4 example</button>
       <button type="button" ${act('games/open')} style="${b};border:1px solid #5a4330;background:transparent;color:#eadfc8">Games and replays</button>
       ${menu ? `<button type="button" ${act('ui/set', { menu: false })} style="${b};border:1px solid #5a4330;background:transparent;color:#eadfc8">Cancel</button>` : ''}

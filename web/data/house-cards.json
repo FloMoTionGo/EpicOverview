@@ -1,0 +1,776 @@
+{
+ "arryn": [
+  {
+   "set": "A",
+   "strength": 0,
+   "name": "Lysa Arryn",
+   "image": "cards/house/arryn/a0-lysa-arryn"
+  },
+  {
+   "set": "A",
+   "strength": 1,
+   "name": "Anya Waynwood",
+   "image": "cards/house/arryn/a1-anya-waynwood"
+  },
+  {
+   "set": "A",
+   "strength": 1,
+   "name": "Godric Borrell",
+   "image": "cards/house/arryn/a1-godric-borrell"
+  },
+  {
+   "set": "A",
+   "strength": 2,
+   "name": "Harlan Hunter",
+   "image": "cards/house/arryn/a2-harlan-hunter"
+  },
+  {
+   "set": "A",
+   "strength": 2,
+   "name": "Ser Vardis Egen",
+   "image": "cards/house/arryn/a2-ser-vardis-egen"
+  },
+  {
+   "set": "A",
+   "strength": 3,
+   "name": "Harry Hardyng",
+   "image": "cards/house/arryn/a3-harry-hardyng"
+  },
+  {
+   "set": "A",
+   "strength": 4,
+   "name": "Bronze Yohn Royce",
+   "image": "cards/house/arryn/a4-bronze-yohn-royce"
+  },
+  {
+   "set": "B",
+   "strength": 0,
+   "name": "Maester Colemon",
+   "image": "cards/house/arryn/b0-maester-colemon"
+  },
+  {
+   "set": "B",
+   "strength": 1,
+   "name": "Alayne Stone",
+   "image": "cards/house/arryn/b1-alayne-stone"
+  },
+  {
+   "set": "B",
+   "strength": 1,
+   "name": "Lothor Brune",
+   "image": "cards/house/arryn/b1-lothor-brune"
+  },
+  {
+   "set": "B",
+   "strength": 2,
+   "name": "Lyn Corbray",
+   "image": "cards/house/arryn/b2-lyn-corbray"
+  },
+  {
+   "set": "B",
+   "strength": 2,
+   "name": "Nestor Royce",
+   "image": "cards/house/arryn/b2-nestor-royce"
+  },
+  {
+   "set": "B",
+   "strength": 3,
+   "name": "Littlefinger",
+   "image": "cards/house/arryn/b3-littlefinger"
+  },
+  {
+   "set": "B",
+   "strength": 4,
+   "name": "Bronze Yohn Royce",
+   "image": "cards/house/arryn/b4-bronze-yohn-royce"
+  }
+ ],
+ "baratheon": [
+  {
+   "set": "A",
+   "strength": 0,
+   "name": "Melisandre",
+   "image": "cards/house/baratheon/a0-melisandre"
+  },
+  {
+   "set": "A",
+   "strength": 1,
+   "name": "Salladhor Saan",
+   "image": "cards/house/baratheon/a1-salladhor-saan"
+  },
+  {
+   "set": "A",
+   "strength": 1,
+   "name": "Selyse Florent",
+   "image": "cards/house/baratheon/a1-selyse-florent"
+  },
+  {
+   "set": "A",
+   "strength": 2,
+   "name": "Brienne of Tarth",
+   "image": "cards/house/baratheon/a2-brienne-of-tarth"
+  },
+  {
+   "set": "A",
+   "strength": 2,
+   "name": "Ser Davos Seaworth",
+   "image": "cards/house/baratheon/a2-ser-davos-seaworth"
+  },
+  {
+   "set": "A",
+   "strength": 3,
+   "name": "Renly Baratheon",
+   "image": "cards/house/baratheon/a3-renly-baratheon"
+  },
+  {
+   "set": "A",
+   "strength": 4,
+   "name": "Stannis Baratheon",
+   "image": "cards/house/baratheon/a4-stannis-baratheon"
+  },
+  {
+   "set": "B",
+   "strength": 0,
+   "name": "Shireen Baratheon",
+   "image": "cards/house/baratheon/b0-shireen-baratheon"
+  },
+  {
+   "set": "B",
+   "strength": 1,
+   "name": "Melisandre",
+   "image": "cards/house/baratheon/b1-melisandre"
+  },
+  {
+   "set": "B",
+   "strength": 1,
+   "name": "Ser Lomas Estermont",
+   "image": "cards/house/baratheon/b1-ser-lomas-estermont"
+  },
+  {
+   "set": "B",
+   "strength": 2,
+   "name": "Ser Axell Florent",
+   "image": "cards/house/baratheon/b2-ser-axell-florent"
+  },
+  {
+   "set": "B",
+   "strength": 2,
+   "name": "Ser Rolland Storm",
+   "image": "cards/house/baratheon/b2-ser-rolland-storm"
+  },
+  {
+   "set": "B",
+   "strength": 3,
+   "name": "Ser Davos Seaworth",
+   "image": "cards/house/baratheon/b3-ser-davos-seaworth"
+  },
+  {
+   "set": "B",
+   "strength": 4,
+   "name": "Stannis Baratheon",
+   "image": "cards/house/baratheon/b4-stannis-baratheon"
+  }
+ ],
+ "greyjoy": [
+  {
+   "set": "A",
+   "strength": 0,
+   "name": "Aeron Damphair",
+   "image": "cards/house/greyjoy/a0-aeron-damphair"
+  },
+  {
+   "set": "A",
+   "strength": 1,
+   "name": "Asha Greyjoy",
+   "image": "cards/house/greyjoy/a1-asha-greyjoy"
+  },
+  {
+   "set": "A",
+   "strength": 1,
+   "name": "Dagmer Cleftjaw",
+   "image": "cards/house/greyjoy/a1-dagmer-cleftjaw"
+  },
+  {
+   "set": "A",
+   "strength": 2,
+   "name": "Balon Greyjoy",
+   "image": "cards/house/greyjoy/a2-balon-greyjoy"
+  },
+  {
+   "set": "A",
+   "strength": 2,
+   "name": "Theon Greyjoy",
+   "image": "cards/house/greyjoy/a2-theon-greyjoy"
+  },
+  {
+   "set": "A",
+   "strength": 3,
+   "name": "Victarion Greyjoy",
+   "image": "cards/house/greyjoy/a3-victarion-greyjoy"
+  },
+  {
+   "set": "A",
+   "strength": 4,
+   "name": "Euron Crow's Eye",
+   "image": "cards/house/greyjoy/a4-euron-crows-eye"
+  },
+  {
+   "set": "B",
+   "strength": 0,
+   "name": "Aeron Damphair",
+   "image": "cards/house/greyjoy/b0-aeron-damphair"
+  },
+  {
+   "set": "B",
+   "strength": 1,
+   "name": "Qarl the Maid",
+   "image": "cards/house/greyjoy/b1-qarl-the-maid"
+  },
+  {
+   "set": "B",
+   "strength": 1,
+   "name": "Ser Harras Harlaw",
+   "image": "cards/house/greyjoy/b1-ser-harras-harlaw"
+  },
+  {
+   "set": "B",
+   "strength": 2,
+   "name": "Asha Greyjoy",
+   "image": "cards/house/greyjoy/b2-asha-greyjoy"
+  },
+  {
+   "set": "B",
+   "strength": 2,
+   "name": "Rodrik the Reader",
+   "image": "cards/house/greyjoy/b2-rodrik-the-reader"
+  },
+  {
+   "set": "B",
+   "strength": 3,
+   "name": "Victarion Greyjoy",
+   "image": "cards/house/greyjoy/b3-victarion-greyjoy"
+  },
+  {
+   "set": "B",
+   "strength": 4,
+   "name": "Euron Crow's Eye",
+   "image": "cards/house/greyjoy/b4-euron-crows-eye"
+  }
+ ],
+ "lannister": [
+  {
+   "set": "A",
+   "strength": 0,
+   "name": "Cersei Lannister",
+   "image": "cards/house/lannister/a0-cersei-lannister"
+  },
+  {
+   "set": "A",
+   "strength": 1,
+   "name": "Ser Ilyn Payne",
+   "image": "cards/house/lannister/a1-ser-ilyn-payne"
+  },
+  {
+   "set": "A",
+   "strength": 1,
+   "name": "Tyrion Lannister",
+   "image": "cards/house/lannister/a1-tyrion-lannister"
+  },
+  {
+   "set": "A",
+   "strength": 2,
+   "name": "Ser Gregor Clegane",
+   "image": "cards/house/lannister/a2-ser-gregor-clegane"
+  },
+  {
+   "set": "A",
+   "strength": 2,
+   "name": "The Hound",
+   "image": "cards/house/lannister/a2-the-hound"
+  },
+  {
+   "set": "A",
+   "strength": 3,
+   "name": "Ser Jaime Lannister",
+   "image": "cards/house/lannister/a3-ser-jaime-lannister"
+  },
+  {
+   "set": "A",
+   "strength": 4,
+   "name": "Tywin Lannister",
+   "image": "cards/house/lannister/a4-tywin-lannister"
+  },
+  {
+   "set": "B",
+   "strength": 0,
+   "name": "Qyburn",
+   "image": "cards/house/lannister/b0-qyburn"
+  },
+  {
+   "set": "B",
+   "strength": 1,
+   "name": "Cersei Lannister",
+   "image": "cards/house/lannister/b1-cersei-lannister"
+  },
+  {
+   "set": "B",
+   "strength": 1,
+   "name": "Joffrey Baratheon",
+   "image": "cards/house/lannister/b1-joffrey-baratheon"
+  },
+  {
+   "set": "B",
+   "strength": 2,
+   "name": "Ser Addam Marbrand",
+   "image": "cards/house/lannister/b2-ser-addam-marbrand"
+  },
+  {
+   "set": "B",
+   "strength": 2,
+   "name": "Ser Kevan Lannister",
+   "image": "cards/house/lannister/b2-ser-kevan-lannister"
+  },
+  {
+   "set": "B",
+   "strength": 3,
+   "name": "Ser Robert Strong",
+   "image": "cards/house/lannister/b3-ser-robert-strong"
+  },
+  {
+   "set": "B",
+   "strength": 4,
+   "name": "Ser Jaime Lannister",
+   "image": "cards/house/lannister/b4-ser-jaime-lannister"
+  }
+ ],
+ "martell": [
+  {
+   "set": "A",
+   "strength": 0,
+   "name": "Doran Martell",
+   "image": "cards/house/martell/a0-doran-martell"
+  },
+  {
+   "set": "A",
+   "strength": 1,
+   "name": "Obara Sand",
+   "image": "cards/house/martell/a1-obara-sand"
+  },
+  {
+   "set": "A",
+   "strength": 1,
+   "name": "Tyene Sand",
+   "image": "cards/house/martell/a1-tyene-sand"
+  },
+  {
+   "set": "A",
+   "strength": 2,
+   "name": "Nymeria Sand",
+   "image": "cards/house/martell/a2-nymeria-sand"
+  },
+  {
+   "set": "A",
+   "strength": 2,
+   "name": "Ser Gerold Dayne",
+   "image": "cards/house/martell/a2-ser-gerold-dayne"
+  },
+  {
+   "set": "A",
+   "strength": 3,
+   "name": "Areo Hota",
+   "image": "cards/house/martell/a3-areo-hota"
+  },
+  {
+   "set": "A",
+   "strength": 4,
+   "name": "Oberyn Martell",
+   "image": "cards/house/martell/a4-oberyn-martell"
+  },
+  {
+   "set": "B",
+   "strength": 0,
+   "name": "Ellaria Sand",
+   "image": "cards/house/martell/b0-ellaria-sand"
+  },
+  {
+   "set": "B",
+   "strength": 1,
+   "name": "Quentyn Martell",
+   "image": "cards/house/martell/b1-quentyn-martell"
+  },
+  {
+   "set": "B",
+   "strength": 1,
+   "name": "Ser Gerris Drinkwater",
+   "image": "cards/house/martell/b1-ser-gerris-drinkwater"
+  },
+  {
+   "set": "B",
+   "strength": 2,
+   "name": "Arianne Martell",
+   "image": "cards/house/martell/b2-arianne-martell"
+  },
+  {
+   "set": "B",
+   "strength": 2,
+   "name": "Daemon Sand",
+   "image": "cards/house/martell/b2-daemon-sand"
+  },
+  {
+   "set": "B",
+   "strength": 3,
+   "name": "Areo Hota",
+   "image": "cards/house/martell/b3-areo-hota"
+  },
+  {
+   "set": "B",
+   "strength": 4,
+   "name": "Doran Martell",
+   "image": "cards/house/martell/b4-doran-martell"
+  }
+ ],
+ "stark": [
+  {
+   "set": "A",
+   "strength": 0,
+   "name": "Maester Luwin",
+   "image": "cards/house/stark/a0-maester-luwin"
+  },
+  {
+   "set": "A",
+   "strength": 1,
+   "name": "Catelyn Stark",
+   "image": "cards/house/stark/a1-catelyn-stark"
+  },
+  {
+   "set": "A",
+   "strength": 1,
+   "name": "Ser Rodrik Cassel",
+   "image": "cards/house/stark/a1-ser-rodrik-cassel"
+  },
+  {
+   "set": "A",
+   "strength": 2,
+   "name": "Greatjon Umber",
+   "image": "cards/house/stark/a2-greatjon-umber"
+  },
+  {
+   "set": "A",
+   "strength": 2,
+   "name": "Roose Bolton",
+   "image": "cards/house/stark/a2-roose-bolton"
+  },
+  {
+   "set": "A",
+   "strength": 3,
+   "name": "Robb Stark",
+   "image": "cards/house/stark/a3-robb-stark"
+  },
+  {
+   "set": "A",
+   "strength": 4,
+   "name": "Eddard Stark",
+   "image": "cards/house/stark/a4-eddard-stark"
+  },
+  {
+   "set": "B",
+   "strength": 0,
+   "name": "Bran Stark",
+   "image": "cards/house/stark/b0-bran-stark"
+  },
+  {
+   "set": "B",
+   "strength": 1,
+   "name": "Arya Stark",
+   "image": "cards/house/stark/b1-arya-stark"
+  },
+  {
+   "set": "B",
+   "strength": 1,
+   "name": "Sansa Stark",
+   "image": "cards/house/stark/b1-sansa-stark"
+  },
+  {
+   "set": "B",
+   "strength": 2,
+   "name": "Robett Glover",
+   "image": "cards/house/stark/b2-robett-glover"
+  },
+  {
+   "set": "B",
+   "strength": 2,
+   "name": "Wyman Manderly",
+   "image": "cards/house/stark/b2-wyman-manderly"
+  },
+  {
+   "set": "B",
+   "strength": 3,
+   "name": "Lyanna Mormont",
+   "image": "cards/house/stark/b3-lyanna-mormont"
+  },
+  {
+   "set": "B",
+   "strength": 4,
+   "name": "Ramsay Bolton",
+   "image": "cards/house/stark/b4-ramsay-bolton"
+  }
+ ],
+ "targaryen": [
+  {
+   "set": "A",
+   "strength": 0,
+   "name": "Illyrio Mopatis",
+   "image": "cards/house/targaryen/a0-illyrio-mopatis"
+  },
+  {
+   "set": "A",
+   "strength": 1,
+   "name": "Daenerys Targaryen",
+   "image": "cards/house/targaryen/a1-daenerys-targaryen"
+  },
+  {
+   "set": "A",
+   "strength": 1,
+   "name": "Viserys Targaryen",
+   "image": "cards/house/targaryen/a1-viserys-targaryen"
+  },
+  {
+   "set": "A",
+   "strength": 2,
+   "name": "Ser Jorah Mormont",
+   "image": "cards/house/targaryen/a2-ser-jorah-mormont"
+  },
+  {
+   "set": "A",
+   "strength": 2,
+   "name": "Xaro Xhoan Daxos",
+   "image": "cards/house/targaryen/a2-xaro-xhoan-daxos"
+  },
+  {
+   "set": "A",
+   "strength": 3,
+   "name": "Ser Barristan Selmy",
+   "image": "cards/house/targaryen/a3-ser-barristan-selmy"
+  },
+  {
+   "set": "A",
+   "strength": 4,
+   "name": "Khal Drogo",
+   "image": "cards/house/targaryen/a4-khal-drogo"
+  },
+  {
+   "set": "B",
+   "strength": 0,
+   "name": "Lord Varys",
+   "image": "cards/house/targaryen/b0-lord-varys"
+  },
+  {
+   "set": "B",
+   "strength": 1,
+   "name": "Rakharo",
+   "image": "cards/house/targaryen/b1-rakharo"
+  },
+  {
+   "set": "B",
+   "strength": 1,
+   "name": "Tyrion Lannister",
+   "image": "cards/house/targaryen/b1-tyrion-lannister"
+  },
+  {
+   "set": "B",
+   "strength": 2,
+   "name": "Daario Naharis",
+   "image": "cards/house/targaryen/b2-daario-naharis"
+  },
+  {
+   "set": "B",
+   "strength": 2,
+   "name": "Grey Worm",
+   "image": "cards/house/targaryen/b2-grey-worm"
+  },
+  {
+   "set": "B",
+   "strength": 3,
+   "name": "Ser Jorah Mormont",
+   "image": "cards/house/targaryen/b3-ser-jorah-mormont"
+  },
+  {
+   "set": "B",
+   "strength": 4,
+   "name": "Daenerys Targaryen",
+   "image": "cards/house/targaryen/b4-daenerys-targaryen"
+  }
+ ],
+ "tully": [
+  {
+   "set": "A",
+   "strength": 0,
+   "name": "Walder Frey",
+   "image": "cards/house/tully/a0-walder-frey"
+  },
+  {
+   "set": "A",
+   "strength": 1,
+   "name": "Edmure Tully",
+   "image": "cards/house/tully/a1-edmure-tully"
+  },
+  {
+   "set": "A",
+   "strength": 1,
+   "name": "Karyl Vance",
+   "image": "cards/house/tully/a1-karyl-vance"
+  },
+  {
+   "set": "A",
+   "strength": 2,
+   "name": "Marq Piper",
+   "image": "cards/house/tully/a2-marq-piper"
+  },
+  {
+   "set": "A",
+   "strength": 2,
+   "name": "Tytos Blackwood",
+   "image": "cards/house/tully/a2-tytos-blackwood"
+  },
+  {
+   "set": "A",
+   "strength": 3,
+   "name": "Jason Mallister",
+   "image": "cards/house/tully/a3-jason-mallister"
+  },
+  {
+   "set": "A",
+   "strength": 4,
+   "name": "Brynden Tully",
+   "image": "cards/house/tully/a4-brynden-tully"
+  },
+  {
+   "set": "B",
+   "strength": 0,
+   "name": "Roslin Frey",
+   "image": "cards/house/tully/b0-roslin-frey"
+  },
+  {
+   "set": "B",
+   "strength": 1,
+   "name": "Edmure Tully",
+   "image": "cards/house/tully/b1-edmure-tully"
+  },
+  {
+   "set": "B",
+   "strength": 1,
+   "name": "Merrett Frey",
+   "image": "cards/house/tully/b1-merrett-frey"
+  },
+  {
+   "set": "B",
+   "strength": 2,
+   "name": "Black Walder",
+   "image": "cards/house/tully/b2-black-walder"
+  },
+  {
+   "set": "B",
+   "strength": 2,
+   "name": "Hosteen Frey",
+   "image": "cards/house/tully/b2-hosteen-frey"
+  },
+  {
+   "set": "B",
+   "strength": 3,
+   "name": "Brynden Tully",
+   "image": "cards/house/tully/b3-brynden-tully"
+  },
+  {
+   "set": "B",
+   "strength": 4,
+   "name": "Walder Frey",
+   "image": "cards/house/tully/b4-walder-frey"
+  }
+ ],
+ "tyrell": [
+  {
+   "set": "A",
+   "strength": 0,
+   "name": "Olenna Tyrell",
+   "image": "cards/house/tyrell/a0-olenna-tyrell"
+  },
+  {
+   "set": "A",
+   "strength": 1,
+   "name": "Margaery Tyrell",
+   "image": "cards/house/tyrell/a1-margaery-tyrell"
+  },
+  {
+   "set": "A",
+   "strength": 1,
+   "name": "Paxter Redwine",
+   "image": "cards/house/tyrell/a1-paxter-redwine"
+  },
+  {
+   "set": "A",
+   "strength": 2,
+   "name": "Randyll Tarly",
+   "image": "cards/house/tyrell/a2-randyll-tarly"
+  },
+  {
+   "set": "A",
+   "strength": 2,
+   "name": "Ser Garlan Tyrell",
+   "image": "cards/house/tyrell/a2-ser-garlan-tyrell"
+  },
+  {
+   "set": "A",
+   "strength": 3,
+   "name": "Loras Tyrell",
+   "image": "cards/house/tyrell/a3-loras-tyrell"
+  },
+  {
+   "set": "A",
+   "strength": 4,
+   "name": "Mace Tyrell",
+   "image": "cards/house/tyrell/a4-mace-tyrell"
+  },
+  {
+   "set": "B",
+   "strength": 0,
+   "name": "Olenna Tyrell",
+   "image": "cards/house/tyrell/b0-olenna-tyrell"
+  },
+  {
+   "set": "B",
+   "strength": 1,
+   "name": "Margaery Tyrell",
+   "image": "cards/house/tyrell/b1-margaery-tyrell"
+  },
+  {
+   "set": "B",
+   "strength": 1,
+   "name": "Willas Tyrell",
+   "image": "cards/house/tyrell/b1-willas-tyrell"
+  },
+  {
+   "set": "B",
+   "strength": 2,
+   "name": "Loras Tyrell",
+   "image": "cards/house/tyrell/b2-loras-tyrell"
+  },
+  {
+   "set": "B",
+   "strength": 2,
+   "name": "Ser Jon Fossoway",
+   "image": "cards/house/tyrell/b2-ser-jon-fossoway"
+  },
+  {
+   "set": "B",
+   "strength": 3,
+   "name": "Randyll Tarly",
+   "image": "cards/house/tyrell/b3-randyll-tarly"
+  },
+  {
+   "set": "B",
+   "strength": 4,
+   "name": "Mace Tyrell",
+   "image": "cards/house/tyrell/b4-mace-tyrell"
+  }
+ ]
+}

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { newGame, exampleGame } from '../web/js/core/model.js';
 import { reduce, RuleError, ACTIONS } from '../web/js/core/reducer.js';
 import { raiseBlock, level, diplomaticBonus, hostageIncome, victory, levelsText, suppliesUsed, bankLeft, holder } from '../web/js/core/rules.js';
-import { nextStepId, prevStepId, neighbours, stepById, STEPS } from '../web/js/core/steps.js';
+import { nextStepId, prevStepId, neighbours, stepById, stepsOf } from '../web/js/core/steps.js';
 import { renderRound } from '../web/js/views/round.js';
 import { renderLog } from '../web/js/views/other.js';
 import { frameLabel } from '../web/js/core/replay.js';
@@ -23,10 +23,11 @@ test('new game: round 1 starts with Planning, 48 cards in four decks', () => {
 });
 
 test('24 steps; round 1 skips Westeros and Diplomacy; End 2 starts the next round at Westeros 1', () => {
-  assert.equal(STEPS.length, 24);
-  assert.deepEqual(STEPS.filter((s) => s.short === 'W').map((s) => `${s.id} ${s.label}`),
+  const steps = stepsOf(newGame({ cards }));
+  assert.equal(steps.length, 24);
+  assert.deepEqual(steps.filter((s) => s.short === 'W').map((s) => `${s.id} ${s.label}`),
     ['W1 Westeros 1', 'W3 Westeros 2', 'W4 Westeros 3', 'W5 Westeros 4', 'W6 Westeros 5', 'W7 Westeros 6']);
-  assert.deepEqual(STEPS.filter((s) => s.short === 'D').map((s) => s.id), ['D1', 'D2', 'D3', 'D5', 'D6']);
+  assert.deepEqual(steps.filter((s) => s.short === 'D').map((s) => s.id), ['D1', 'D2', 'D3', 'D5', 'D6']);
   assert.equal(prevStepId('P1', 1), null);
   assert.deepEqual(nextStepId('E2', 1), { id: 'W1', newRound: true });
   assert.equal(prevStepId('P1', 2), 'D6');
@@ -159,7 +160,7 @@ test('westeros: a Deck step reveals its own deck, in order I to IV', () => {
   assert.throws(() => reduce(g, { type: 'westeros/reveal', deck: 2 }, ctx), /Reveal deck I first/);
   g = run(g, { type: 'westeros/reveal', deck: 1 });
   assert.equal(g.westeros.shown, 1);
-  assert.throws(() => reduce(g, { type: 'westeros/reveal', deck: 1 }, ctx), /Deck I is already revealed/);
+  assert.throws(() => reduce(g, { type: 'westeros/reveal', deck: 1 }, ctx), /card of deck I is already revealed/);
   assert.throws(() => reduce(g, { type: 'westeros/reveal', deck: 5 }, ctx), /Unknown deck/);
   g = run(g, { type: 'westeros/reveal', deck: 2 }, { type: 'westeros/reveal', deck: 3 }, { type: 'westeros/reveal', deck: 4 });
   assert.equal(g.westeros.shown, 4);

@@ -87,7 +87,7 @@ export const split = (left, right, ratio = 'minmax(0,1fr) minmax(0,1fr)') =>
 // houses in seat order with a state each: done / wait / you
 export function queue(order, states, label) {
   return `<div style="display:flex;flex-direction:column;gap:2px;flex:none"><span style="font:600 13px ${BAR};color:#66543d">${esc(label)}</span>`
-    + `<ol class="k-queue" aria-label="${esc(label)}" style="list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;align-items:end">`
+    + `<ol class="k-queue" aria-label="${esc(label)}" style="list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(${order.length},minmax(0,1fr));gap:4px;align-items:end">`
     + order.map((k) => {
       const [kind, text] = states[k] || ['wait', 'waiting'];
       const img = kind === 'you' ? 'width:44px;height:44px;border-radius:50%;box-shadow:0 0 0 3px #c9a24c'
@@ -97,9 +97,6 @@ export function queue(order, states, label) {
         + `<span style="font:600 12px ${BAR};white-space:nowrap;color:${color}">${esc(text)}</span></li>`;
     }).join('') + `</ol></div>`;
 }
-
-export const chips = (items) => `<div style="display:flex;flex-wrap:wrap;gap:6px">${items.map((t) =>
-  `<span style="font:500 14px ${BAR};padding:4px 10px;border-radius:99px;background:rgba(42,32,23,.1);color:#4a3d2c">${esc(t)}</span>`).join('')}</div>`;
 
 // buttons: { label, kind: primary|danger|secondary, act, href, disabled }
 export function footer(buttons) {

@@ -7,18 +7,12 @@ import { reduce } from '../web/js/core/reducer.js';
 import { renderGather } from '../web/js/views/gather.js';
 import { replayBar, renderGames, renderSummary, gameTitle, when } from '../web/js/views/replay.js';
 import { renderRound } from '../web/js/views/round.js';
-import { STEPS } from '../web/js/core/steps.js';
+import { stepsOf } from '../web/js/core/steps.js';
+import { clean } from './clean.mjs';
 import { renderLog } from '../web/js/views/other.js';
 
 const cards = JSON.parse(readFileSync(new URL('../web/data/westeros.json', import.meta.url), 'utf8')).cards;
 const cardById = Object.fromEntries(cards.map((c) => [c.id, c]));
-
-function clean(html, where) {
-  assert.equal(typeof html, 'string');
-  const bad = html.replace(/="[^"]*"/g, '').match(/.{0,40}(?:undefined|NaN|\[object Object\]).{0,40}/);
-  if (bad) assert.fail(`${where}: ${bad[0]}`);
-  return html;
-}
 
 // a short game the way the server stores it: gathering, start, three rounds, Tyrell wins
 function history() {
@@ -35,7 +29,7 @@ function history() {
   for (let round = 1; round <= 3; round++) {
     act({ type: 'objective/score', house: 'tyrell', vp: round });
     act({ type: 'house/adjust', house: 'martell', field: 'castles', delta: 1 });
-    const steps = round === 1 ? 13 : STEPS.length;
+    const steps = round === 1 ? 13 : stepsOf(g).length;
     for (let k = 0; k < steps && round < 3; k++) act({ type: 'step/next' });
   }
   act({ type: 'win/confirm', house: 'tyrell', reason: '7 Victory Points' });
@@ -162,7 +156,7 @@ test('Round tab: no button in a step card only goes to the next step or opens an
   const { exampleGame } = await import('../web/js/core/model.js');
   const g = exampleGame({ cards });
   const article = (html) => html.slice(html.indexOf('<article'), html.indexOf('</article>'));
-  for (const s of STEPS) {
+  for (const s of stepsOf(g)) {
     for (const narrow of [false, true]) {
       const html = article(clean(renderRound({ ...base(narrow), house: 'greyjoy', game: { ...g, step: s.id } }), s.id));
       assert.doesNotMatch(html, /data-act="step\/next"/, `${s.id}: a Next button in the card`);

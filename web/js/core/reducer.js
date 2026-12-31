@@ -2,25 +2,26 @@
 // ctx = { house, cards } — the house this device plays and the Westeros card list (for names and values).
 // Every action produces one log entry { summary, kind, houses }. Kind 'move' (another step) is kept for replays and
 // Undo, but the Log doesn't show it.
-import { HOUSE_IDS, ROUNDS, ROLE, ROLES, TRACK, LEVELS, BREAK_COST, LOAN, STOCK_ITEM, SUPPLY_MAX, HOLDING_CELLS, houseName } from './data.js';
-import { pairKey, level, raiseBlock, lowerBlock, breakBlock, marriageBlock } from './rules.js';
-import { draw, shuffle, revealBlock, bidOnTracks } from './westeros.js';
-import { upgradeGame } from './model.js';
-import { STEP_IDS, stepById, nextStepId, prevStepId } from './steps.js';
+import { ROLE, ROLES, TRACK, LEVELS, LOAN, STOCK_ITEM, SUPPLY_MAX, HOLDING_CELLS, houseName } from './data.js';
+import { pairKey, level, raiseBlock, lowerBlock, breakBlock, breakCost, canFrey, forcedMarriage, marriageBlock, commander } from './rules.js';
+import { draw, shuffle, revealBlock, bidOnTracks, deckIds, deckName, noCards } from './westeros.js';
+import { newGame, upgradeGame } from './model.js';
+import { STEP_IDS, stepsOf, stepById, nextStepId, prevStepId, lastStepId } from './steps.js';
+import { playersOf, vassalsOf, roundsOf, isPlayer, hasExtra, abilitiesIn, usedIn, setupProblem, setupText } from './setup.js';
 
 export class RuleError extends Error {}
 const fail = (msg) => { throw new RuleError(msg); };
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const entry = (summary, kind, houses = []) => ({ summary, kind, houses });
-const isHouse = (h) => HOUSE_IDS.includes(h) || fail(`Unknown house: ${h}`);
+const isHouse = (g, h) => isPlayer(g, h) || fail(`${houseName(h) || 'Nobody'} does not play in this game.`);
 const cardName = (ctx, id) => {
   const c = (ctx.cards || []).find((x) => x.id === id);
   return c ? c.name : id;
 };
-const DECK = ['', 'I', 'II', 'III', 'IV'];
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
 // Two devices tap Next at the same moment: the step moves on once, not twice. `from` is the step the button was on.
 function sameStep(g, a) {
-  const s = stepById(g.step);
+  const s = stepById(g.step, g);
   if (a.from && s && a.from !== s.id) fail(`The table is already at ${s.label}, ${s.title}.`);
 }
 const FIELD = { castles: 'castles', vp: 'Victory Points', obj: 'objectives', supply: 'Supply tokens' };
@@ -37,7 +38,7 @@ function drawCard(g, d, ctx, notes) {
   for (let guard = 0; id && guard < 10; guard++) {
     const card = (ctx.cards || []).find((c) => c.id === id);
     if (!card || !card.reshuffle) break;
-    notes.push(`${card.name} shuffled deck ${DECK[d]}`);
+    notes.push(`${card.name} shuffled ${deckName(d)}`);
     w.decks[d].discard.push(id);
     w.decks[d].draw = shuffle(w.decks[d].draw.concat(w.decks[d].discard), rng(g));
     w.decks[d].discard = [];
@@ -46,9 +47,8 @@ function drawCard(g, d, ctx, notes) {
   return id;
 }
 
-// What belongs to one round: the revealed Westeros cards and the per-round flags.
-const newRound = () => ({ councilUsed: {}, records: {}, bannedOrder: null,
-  westeros: { revealed: { 1: null, 2: null, 3: null, 4: null }, shown: 0, laws: {}, lawsUsed: null, lawsOld: null, deck4: null, peeks: {}, chosen: [], trackBid: false } });
+// What belongs to one round: the revealed Westeros cards, who commands the vassals and the per-round flags.
+const newRound = (g) => ({ councilUsed: {}, records: {}, bannedOrder: null, commanders: {}, westeros: noCards(g.westeros.decks) });
 
 // Go to the round before or after. The round left behind is kept in g.rounds, so Previous and Next lose nothing.
 // Its cards go to the discard piles on the way forward; the cards of a later round stay with that round until the
@@ -56,12 +56,12 @@ const newRound = () => ({ councilUsed: {}, records: {}, bannedOrder: null,
 function goToRound(g, to) {
   const w = g.westeros, rounds = g.rounds = { ...(g.rounds || {}) };
   const forward = to > g.round, there = rounds[to];
-  const blank = newRound();
-  rounds[g.round] = { councilUsed: g.councilUsed, records: g.records, bannedOrder: g.bannedOrder,
+  const blank = newRound(g);
+  rounds[g.round] = { ...Object.fromEntries(Object.keys(blank).map((k) => [k, g[k]])),
     westeros: Object.fromEntries(Object.keys(blank.westeros).map((k) => [k, w[k]])) };
   delete rounds[to];
-  const { westeros, ...rest } = there || blank;
-  for (const d of [1, 2, 3, 4]) {
+  const { westeros, ...rest } = { ...blank, ...there };
+  for (const d of deckIds(w)) {
     const deck = w.decks[d], old = w.revealed[d], card = westeros.revealed[d];
     // after a reshuffle the same card can have come up again in a later round, which then keeps it
     const later = [there, ...Object.entries(rounds).filter(([r]) => Number(r) > to).map(([, x]) => x)];
@@ -75,7 +75,7 @@ function goToRound(g, to) {
 
 // Move the table to a step of this round or of the one next to it. Only the first time in a round is a Log line.
 function moveTo(g, step, round, words) {
-  const s = stepById(step);
+  const s = stepById(step, g);
   const crossed = round !== g.round;
   const starts = crossed && goToRound(g, round);
   g.step = s.id;
@@ -106,7 +106,7 @@ const handlers = {
   // ---- before the game: devices gather and pick their houses
   'gather/join'(g, a) {
     if (g.phase !== 'gathering') fail('The game has already started.');
-    isHouse(a.house);
+    isHouse(g, a.house);
     if (typeof a.device !== 'string' || !a.device) fail('This device has no id.');
     const before = (g.joined || {})[a.device];
     g.joined = { ...(g.joined || {}), [a.device]: a.house };
@@ -114,22 +114,33 @@ const handlers = {
     const what = before && before !== a.house ? `${houseName(before)} switched to ${houseName(a.house)}` : `${houseName(a.house)} joined the table`;
     return entry(`${what}${n > 1 ? ` (${n} devices)` : ''}.`, 'gather', [a.house]);
   },
+  // Another line-up before the game starts: a fresh game for it. Devices whose house still plays stay joined.
+  'game/setup'(g, a, ctx) {
+    if (g.phase !== 'gathering') fail('The game has already started.');
+    const why = setupProblem(a.setup);
+    if (why) fail(why);
+    const fresh = newGame({ cards: ctx.cards, seed: g.seed, setup: clone(a.setup) });
+    fresh.joined = Object.fromEntries(Object.entries(g.joined || {}).filter(([, h]) => isPlayer(fresh, h)));
+    for (const k of Object.keys(g)) delete g[k];
+    Object.assign(g, fresh);
+    return entry(`Line-up: ${setupText(g.setup)}.`, 'game', playersOf(g));
+  },
   'game/start'(g) {
     if (g.phase !== 'gathering') fail('The game has already started.');
     g.phase = 'playing';
-    const houses = HOUSE_IDS.filter((h) => Object.values(g.joined || {}).includes(h));
-    return entry(`The game starts: round 1, Planning. ${houses.length} of ${HOUSE_IDS.length} houses at the table.`, 'game', houses);
+    const houses = playersOf(g).filter((h) => Object.values(g.joined || {}).includes(h));
+    return entry(`The game starts: round 1, Planning. ${houses.length} of ${playersOf(g).length} houses at the table.`, 'game', houses);
   },
   'step/goto'(g, a) {
-    stepById(a.step) || fail(`Unknown step: ${a.step}`);
+    stepsOf(g).some((s) => s.id === stepById(a.step)?.id) || fail(`This game has no step ${a.step}.`);
     const round = a.round ?? g.round;
-    if (![-1, 0, 1].includes(round - g.round) || round < 1 || round > ROUNDS) fail(`The table is at round ${g.round}.`);
+    if (![-1, 0, 1].includes(round - g.round) || round < 1 || round > roundsOf(g)) fail(`The table is at round ${g.round}.`);
     return moveTo(g, a.step, round, 'Went to');
   },
   'step/next'(g, a) {
     sameStep(g, a);
     const next = nextStepId(g.step, g.round, g);
-    if (next.newRound && g.round >= ROUNDS) fail(`Round ${ROUNDS} is the last round.`);
+    if (next.newRound && g.round >= roundsOf(g)) fail(`Round ${roundsOf(g)} is the last round.`);
     return moveTo(g, next.id, next.newRound ? g.round + 1 : g.round, 'Next step:');
   },
   'step/prev'(g, a) {
@@ -137,11 +148,12 @@ const handlers = {
     const prev = prevStepId(g.step, g.round, g);
     if (prev) return moveTo(g, prev, g.round, 'Back to');
     if (g.round === 1) fail('This is the first step of the game.');
-    return moveTo(g, STEP_IDS[STEP_IDS.length - 1], g.round - 1, 'Back to');
+    return moveTo(g, lastStepId(g.round - 1, g), g.round - 1, 'Back to');
   },
 
+  // A vassal has castles, nothing else: no Victory Points, Objectives or Supply tokens.
   'house/adjust'(g, a) {
-    isHouse(a.house);
+    if (a.field !== 'castles' || !vassalsOf(g).includes(a.house)) isHouse(g, a.house);
     FIELD[a.field] || fail(`Unknown field: ${a.field}`);
     const h = g.houses[a.house];
     const before = h[a.field];
@@ -154,7 +166,7 @@ const handlers = {
 
   'council/assign'(g, a) {
     const role = ROLE[a.role] || fail(`Unknown seat: ${a.role}`);
-    if (a.house !== null) isHouse(a.house);
+    if (a.house !== null) isHouse(g, a.house);
     const old = g.council[a.role];
     const other = ROLES.find((r) => r.id !== a.role && g.council[r.id] === a.house && a.house !== null);
     if (other) g.council[other.id] = old;
@@ -167,13 +179,30 @@ const handlers = {
   // Houses tab, Tracks: who holds a dominance token. One house may hold several; nobody is allowed.
   'track/assign'(g, a) {
     const t = TRACK[a.track] || fail(`Unknown track: ${a.track}`);
-    if (a.house !== null) isHouse(a.house);
+    if (a.house !== null) isHouse(g, a.house);
     g.tracks = { throne: null, blade: null, raven: null, ...(g.tracks || {}) };
     const old = g.tracks[a.track];
     if (old === a.house) fail(`${a.house ? houseName(a.house) : 'Nobody'} already holds the ${t.name}.`);
     g.tracks[a.track] = a.house;
     // Log: "Iron Throne: Lannister (was Tyrell)."
     return entry(`${t.name}: ${a.house ? houseName(a.house) : 'nobody'}${old ? ` (was ${houseName(old)})` : ''}.`, 'houses', [a.house, old].filter(Boolean));
+  },
+  // Planning: each vassal gets a commander for this round, chosen in Throne order at the table.
+  'vassal/command'(g, a) {
+    if (!vassalsOf(g).includes(a.vassal)) fail(`${houseName(a.vassal)} is not a vassal in this game.`);
+    if (a.house !== null) isHouse(g, a.house);
+    const old = commander(g, a.vassal);
+    if (a.house) g.commanders[a.vassal] = a.house; else delete g.commanders[a.vassal];
+    return entry(a.house ? `${houseName(a.house)} commands the vassal ${houseName(a.vassal)}.` : `Nobody commands the vassal ${houseName(a.vassal)} yet.`, 'houses', [a.house, old].filter(Boolean));
+  },
+  // An ability that works once per game: tick it off. The effect itself happens at the table.
+  'ability/use'(g, a) {
+    isHouse(g, a.house);
+    const x = abilitiesIn(g, a.house).find((y) => y.id === a.ability && y.once) || fail('This house has no such ability.');
+    const was = usedIn(g, a.house, x.id);
+    if (was !== null) fail(`${houseName(a.house)} already used ${x.name} in round ${was}.`);
+    g.used[`${a.house}.${x.id}`] = g.round;
+    return entry(`${houseName(a.house)} used ${x.name} (once per game).`, 'houses', [a.house]);
   },
   'council/use'(g, a) {
     const role = ROLE[a.role] || fail(`Unknown seat: ${a.role}`);
@@ -183,7 +212,7 @@ const handlers = {
   },
 
   'relation/raise'(g, a) {
-    isHouse(a.a); isHouse(a.b);
+    isHouse(g, a.a); isHouse(g, a.b);
     const why = raiseBlock(g, a.a, a.b);
     if (why) fail(why);
     const k = pairKey(a.a, a.b);
@@ -192,7 +221,7 @@ const handlers = {
     return entry(`${houseName(a.a)} and ${houseName(a.b)} raised to ${LEVELS[g.relations[k]]}.${returnHostages(g, a.a, a.b)}`, 'relations', [a.a, a.b]);
   },
   'relation/lower'(g, a) {
-    isHouse(a.a); isHouse(a.b);
+    isHouse(g, a.a); isHouse(g, a.b);
     const why = lowerBlock(g, a.a, a.b);
     if (why) fail(why);
     const k = pairKey(a.a, a.b);
@@ -202,24 +231,32 @@ const handlers = {
     return entry(`${houseName(a.a)} and ${houseName(a.b)} lowered to ${LEVELS[l]}.`, 'relations', [a.a, a.b]);
   },
   'relation/break'(g, a) {
-    isHouse(a.a); isHouse(a.b); isHouse(a.breaker);
+    isHouse(g, a.a); isHouse(g, a.b); isHouse(g, a.breaker);
     const why = breakBlock(g, a.a, a.b);
     if (why) fail(why);
     const l = level(g, a.a, a.b);
     const k = pairKey(a.a, a.b);
+    const victim = a.breaker === a.a ? a.b : a.a;
+    if (a.free && !canFrey(g, a.breaker, victim)) fail(`${houseName(a.breaker)} has no free break for this.`);
+    const { cost, why: free } = breakCost(g, a.breaker, victim, a.free);
+    if (a.free) g.used[`${a.breaker}.${a.free}`] = g.round;
     delete g.relations[k];
     g.changed[k] = g.round;
-    const victim = a.breaker === a.a ? a.b : a.a;
-    return entry(`${houseName(a.breaker)} broke the ${LEVELS[l]} with ${houseName(victim)}. ${houseName(a.breaker)} pays ${BREAK_COST[l]}.`, 'relations', [a.breaker, victim]);
+    g.broke[a.breaker] = g.broke[a.breaker] ?? g.round;
+    return entry(`${houseName(a.breaker)} broke the ${LEVELS[l]} with ${houseName(victim)}. ${houseName(a.breaker)} pays ${cost || `nothing (${free})`}.`, 'relations', [a.breaker, victim]);
   },
   'marriage/set'(g, a) {
-    isHouse(a.proposer); isHouse(a.other);
+    isHouse(g, a.proposer); isHouse(g, a.other);
     const why = marriageBlock(g, a.proposer, a.other);
     if (why) fail(why);
+    // a proposal the other house can't refuse (Arryn's Forced Marriage, Tyrell's "The" Queen): once per game
+    if (a.forced && forcedMarriage(g, a.proposer, a.other) !== a.forced) fail(`${houseName(a.proposer)} can't force this marriage.`);
+    if (a.forced) g.used[`${a.proposer}.${a.forced}`] = g.round;
     const k = pairKey(a.proposer, a.other);
     g.houses[a.proposer].ring = false;
     g.married[k] = g.round;
     let s = `${houseName(a.proposer)} and ${houseName(a.other)} married`;
+    if (a.forced) s += ` (${abilitiesIn(g, a.proposer).find((x) => x.id === a.forced).name}${a.forced === 'queen' ? ', now second on the Iron Throne track' : ''})`;
     if (!raiseBlock(g, a.proposer, a.other)) {
       g.relations[k] = level(g, a.proposer, a.other) + 1;
       g.changed[k] = g.round;
@@ -236,14 +273,14 @@ const handlers = {
     return entry(s + '.', 'relations', [a.proposer, a.other]);
   },
   'ring/use'(g, a) {
-    isHouse(a.house);
+    isHouse(g, a.house);
     if (!g.houses[a.house].ring) fail(`${houseName(a.house)}'s ring is already spent.`);
     g.houses[a.house].ring = false;
     return entry(`${houseName(a.house)} proposed a marriage; it was declined. The ring is spent.`, 'relations', [a.house]);
   },
 
   'hostage/add'(g, a) {
-    isHouse(a.holder); isHouse(a.owner);
+    isHouse(g, a.holder); isHouse(g, a.owner);
     if (a.holder === a.owner) fail('A house cannot hold its own card.');
     if (level(g, a.holder, a.owner) >= 2) fail('Alliance or Dynasty partners cannot hold each other\'s hostages: the card goes back for free.');
     const held = g.hostages.filter((x) => x.holder === a.holder).length;
@@ -268,11 +305,15 @@ const handlers = {
     return entry(`The execution of the ${houseName(x.owner)} card held by ${houseName(x.holder)} failed (${a.favour ?? '?'} for, ${a.against ?? '?'} against).`, 'relations', [x.holder, x.owner]);
   },
 
+  // The Gold loans are all alike. A Red one is the card the house picked (id), or without an id a drawn one: the
+  // rulebook shuffles them face down (EPIC p. 3, 11), this table chooses.
   'loan/take'(g, a) {
-    isHouse(a.house);
+    isHouse(g, a.house);
     const free = Object.values(LOAN).filter((l) => l.kind === a.kind && !g.loans.held[l.id]);
     if (!free.length) fail(`No ${a.kind === 'gold' ? 'Gold' : 'Red'} loans left in the bank.`);
-    const card = a.kind === 'gold' ? free[0] : shuffle(free, rng(g))[0];
+    if (a.id && g.loans.held[a.id]) fail(`${houseName(g.loans.held[a.id])} already holds this loan.`);
+    const card = a.id ? free.find((l) => l.id === a.id) || fail('The bank has no such loan.')
+      : a.kind === 'gold' ? free[0] : shuffle(free, rng(g))[0];
     g.loans.held[card.id] = a.house;
     if (card.penalty === 'vp') g.houses[a.house].vp = Math.max(0, g.houses[a.house].vp - 1);
     (g.records[g.step] = g.records[g.step] || {})[a.house] = a.kind;
@@ -282,7 +323,7 @@ const handlers = {
     return entry(`${houseName(a.house)} took ${what}. Bank: ${left} ${card.kind === 'gold' ? 'Gold' : 'Red'} loan${left === 1 ? '' : 's'} left.`, 'loans', [a.house]);
   },
   'loan/payback'(g, a) {
-    isHouse(a.house);
+    isHouse(g, a.house);
     if (g.loans.held[a.id] !== a.house) fail('That house does not hold this loan.');
     delete g.loans.held[a.id];
     const card = LOAN[a.id];
@@ -290,7 +331,7 @@ const handlers = {
     return entry(`${houseName(a.house)} paid back ${card.kind === 'gold' ? 'a Gold loan' : 'a Red loan'} (6 Gold).`, 'loans', [a.house]);
   },
   'loan/interest'(g, a) {
-    isHouse(a.house);
+    isHouse(g, a.house);
     const rec = (g.records[g.step] = g.records[g.step] || {});
     if (a.loan) {
       // one choice per Gold loan; the house counts as done when every Gold loan is settled
@@ -324,10 +365,10 @@ const handlers = {
 
   'westeros/reveal'(g, a, ctx) {
     const w = g.westeros;
-    if (w.shown >= 4) fail('All four Westeros cards are revealed.');
+    if (w.shown >= deckIds(w).length) fail('All Westeros cards are revealed.');
     // a Deck step names its deck; without one, the next deck is revealed
     const d = a.deck ?? w.shown + 1;
-    if (![1, 2, 3, 4].includes(d)) fail('Unknown deck.');
+    if (!deckIds(w).includes(d)) fail('Unknown deck.');
     const why = revealBlock(g, d);
     if (why) fail(why);
     const notes = [];
@@ -335,7 +376,7 @@ const handlers = {
     w.revealed[d] = id;
     w.shown = d;
     refreshBid(g, ctx);
-    return entry(`Deck ${DECK[d]} revealed: ${id ? cardName(ctx, id) : 'no card'}${notes.length ? ' (' + notes.join('; ') + ')' : ''}.`, 'westeros');
+    return entry(`${cap(deckName(d))} revealed: ${id ? cardName(ctx, id) : 'no card'}${notes.length ? ' (' + notes.join('; ') + ')' : ''}.`, 'westeros');
   },
   'westeros/laws'(g, a, ctx) {
     const w = g.westeros;
@@ -346,13 +387,13 @@ const handlers = {
     const holder = g.council.laws;
     if (a.choice === 'keep') {
       w.laws[d] = 'keep';
-      return entry(`${holder ? houseName(holder) : 'Master of Laws'} kept ${cardName(ctx, w.revealed[d])} (deck ${DECK[d]}).`, 'westeros', [holder].filter(Boolean));
+      return entry(`${holder ? houseName(holder) : 'Master of Laws'} kept ${cardName(ctx, w.revealed[d])} (${deckName(d)}).`, 'westeros', [holder].filter(Boolean));
     }
     // the replaced card is discarded after the draw, so a Winter is Coming reshuffle can't bring it straight back
     const old = w.revealed[d];
     const notes = [];
     const id = drawCard(g, d, ctx, notes);
-    if (!id) fail(`Deck ${DECK[d]} has no other card.`);
+    if (!id) fail(`${cap(deckName(d))} has no other card.`);
     w.decks[d].discard.push(old);
     w.revealed[d] = id;
     w.laws[d] = 'replace';
@@ -361,7 +402,7 @@ const handlers = {
     g.councilUsed.laws = true;
     refreshBid(g, ctx);
     // Log board: "Bolton replaced Thwarted Plans (deck I) with Shifting Ambitions."
-    return entry(`${holder ? houseName(holder) : 'Master of Laws'} replaced ${cardName(ctx, old)} (deck ${DECK[d]}) with ${cardName(ctx, id)}${notes.length ? ' (' + notes.join('; ') + ')' : ''}.`, 'westeros', [holder].filter(Boolean));
+    return entry(`${holder ? houseName(holder) : 'Master of Laws'} replaced ${cardName(ctx, old)} (${deckName(d)}) with ${cardName(ctx, id)}${notes.length ? ' (' + notes.join('; ') + ')' : ''}.`, 'westeros', [holder].filter(Boolean));
   },
   // Dark Wings, Dark Words: the Raven holder ticks the events they choose (any of three, in order at the table)
   'westeros/choose'(g, a, ctx) {
@@ -381,10 +422,10 @@ const handlers = {
       const n = deck.discard.length;
       deck.draw = shuffle(deck.draw.concat(deck.discard), rng(g));
       deck.discard = [];
-      return entry(`Deck ${DECK[a.deck]}: ${n} discards shuffled back in.`, 'westeros');
+      return entry(`${cap(deckName(a.deck))}: ${n} discards shuffled back in.`, 'westeros');
     }
     deck.draw = shuffle(deck.draw, rng(g));
-    return entry(`Deck ${DECK[a.deck]} shuffled.`, 'westeros');
+    return entry(`${cap(deckName(a.deck))} shuffled.`, 'westeros');
   },
   'westeros/deck4'(g, a, ctx) {
     if (!['won', 'lost'].includes(a.result)) fail('Result is won or lost.');
@@ -394,11 +435,11 @@ const handlers = {
     return entry(`${cardName(ctx, g.westeros.revealed[4])}: ${bids}${a.result}.`, 'westeros');
   },
   'westeros/peek'(g, a, ctx) {
-    isHouse(a.house);
+    isHouse(g, a.house);
     if (a.kind === 'maester') {
       if (g.councilUsed.maester) fail('Grand Maester was already used this round.');
       g.councilUsed.maester = true;
-      return entry(`${houseName(a.house)} (Grand Maester) looked at the top of decks ${a.decks.map((d) => DECK[d]).join(' and ')}.`, 'westeros', [a.house]);
+      return entry(`${houseName(a.house)} (Grand Maester) looked at the top of ${a.decks.map(deckName).join(' and ')}.`, 'westeros', [a.house]);
     }
     if (g.westeros.peeks.raven) fail('The Raven was already used this round.');
     g.westeros.peeks.raven = true;
@@ -415,20 +456,31 @@ const handlers = {
     return entry(`The Blade bans ${a.order} on Tactic cards this round.`, 'step');
   },
   'record/set'(g, a) {
-    isHouse(a.house);
+    isHouse(g, a.house);
     (g.records[a.step] = g.records[a.step] || {})[a.house] = a.value;
     return entry(`${houseName(a.house)}: ${a.label || a.value}.`, a.kind || 'step', [a.house]);
   },
   'objective/score'(g, a) {
-    isHouse(a.house);
+    isHouse(g, a.house);
+    if (a.house === 'targaryen') fail('Targaryen scores Loyalty tokens, not Objectives.');
     const vp = Math.max(0, a.vp | 0);
     g.houses[a.house].obj += 1;
     g.houses[a.house].vp += vp;
     (g.records.E1 = g.records.E1 || {})[a.house] = `+${vp} VP`;
     return entry(`${houseName(a.house)} scored an Objective: +${vp} VP (now ${g.houses[a.house].vp}).`, 'houses', [a.house]);
   },
+  // The House Objective: 1 Victory Point in every round in which the house meets it, next to an Objective card.
+  'house/objective'(g, a) {
+    isHouse(g, a.house);
+    if (!hasExtra(g, a.house, 'objective')) fail(`${houseName(a.house)} plays without its House Objective.`);
+    const rec = (g.records.E1 = g.records.E1 || {}), key = `${a.house}#house`;
+    if (rec[key]) fail(`${houseName(a.house)} already scored its House Objective this round.`);
+    rec[key] = '+1 VP';
+    g.houses[a.house].vp += 1;
+    return entry(`${houseName(a.house)} scored its House Objective: +1 VP (now ${g.houses[a.house].vp}).`, 'houses', [a.house]);
+  },
   'win/confirm'(g, a) {
-    isHouse(a.house);
+    isHouse(g, a.house);
     g.winner = { house: a.house, reason: a.reason || '', round: g.round };
     return entry(`${houseName(a.house)} wins the game${a.reason ? ': ' + a.reason : ''}.`, 'houses', [a.house]);
   }

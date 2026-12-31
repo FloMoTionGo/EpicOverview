@@ -7,7 +7,7 @@
 // frames are the versions of the game from GET /api/games/current/history: { v: version, e: log entry, g: game }.
 import { reduce, RuleError } from './reducer.js';
 import { upgradeGame } from './model.js';
-import { level } from './rules.js';
+import { level, breakCost } from './rules.js';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const isUndo = (e) => e.kind === 'undo';
@@ -16,9 +16,9 @@ export const isMove = (e) => e.kind === 'move';
 const isStep = (a) => a.type.startsWith('step/');
 
 // Steps are not undone: Previous goes back, over the start of a round too.
-// Joining and starting the game stay, and so does everything before them. The same goes for entries without an
+// Joining, changing the line-up and starting the game stay, and so does everything before them. The same goes for entries without an
 // action: a new, imported or example game, and changes made before the app kept the action.
-const STAYS = new Set(['gather/join', 'game/start']);
+const STAYS = new Set(['gather/join', 'game/setup', 'game/start']);
 const stays = (e) => !isUndo(e) && (!e.action || STAYS.has(e.action.type));
 
 const fence = (log) => log.reduce((v, e) => (stays(e) ? Math.max(v, e.version) : v), 0);
@@ -83,7 +83,7 @@ function sameEffect(b1, a1, b2, a2) {
   return true;
 }
 
-// What an action was based on without it showing in what it changed: the card it was about, the level it broke.
+// What an action was based on without it showing in what it changed: the card it was about, the level it broke and the price.
 const top = (g, d) => g.westeros.decks[d].draw[0] ?? null;
 const READS = {
   'westeros/deck4': (g) => g.westeros.revealed[4],
@@ -91,7 +91,7 @@ const READS = {
   'westeros/peek': (g, a) => (a.kind === 'maester' ? a.decks : [4]).map((d) => top(g, d)),
   'westeros/raven': (g) => top(g, 4),
   'council/use': (g, a) => g.council[a.role],
-  'relation/break': (g, a) => level(g, a.a, a.b)
+  'relation/break': (g, a) => [level(g, a.a, a.b), breakCost(g, a.breaker, a.breaker === a.a ? a.b : a.a, a.free)]
 };
 const sameBasis = (a, g1, g2) => !READS[a.type] || same(READS[a.type](g1, a), READS[a.type](g2, a));
 

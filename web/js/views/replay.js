@@ -3,7 +3,8 @@
 // needed; VP and castles are told apart by colour AND marker shape (dot / square), and a table repeats
 // every value. Series colours: blue #3987e5 and orange #d95926, checked with the dataviz palette
 // validator on #2b1f16 and #211710 (all pairs: CVD ΔE 26.8, normal ΔE 31.8, contrast ≥ 3:1).
-import { HOUSES, houseName, sigil } from '../core/data.js';
+import { houseName, sigil } from '../core/data.js';
+import { housesOf, on } from '../core/setup.js';
 import { roundSummary, frameLabel } from '../core/replay.js';
 import { frame } from '../ui/chrome.js';
 import { esc, act, BAR } from '../ui/kit.js';
@@ -143,17 +144,18 @@ export function renderSummary(ctx) {
   const rp = ctx.replay, narrow = ctx.narrow;
   const rows = rp ? roundSummary(rp.frames) : [];
   const winner = rp && rp.meta ? rp.meta.winner : null;
+  const houses = rp ? housesOf(rp.frames[rp.frames.length - 1].g) : [];
   let content;
   if (!rows.length) content = '<p style="margin:0;font-size:17px;color:#b9a88a">No round has been played in this game yet.</p>';
   else {
-    const yMax = Math.max(7, ...rows.flatMap((r) => HOUSES.flatMap((h) => [r.houses[h.id].vp, r.houses[h.id].castles])));
+    const yMax = Math.max(7, ...rows.flatMap((r) => houses.flatMap((h) => [r.houses[h.id].vp, r.houses[h.id].castles])));
     const key = (s, shape) => `<span style="display:inline-flex;align-items:center;gap:6px"><svg width="26" height="12" viewBox="0 0 26 12" aria-hidden="true"><line x1="1" x2="25" y1="6" y2="6" stroke="${s.color}" stroke-width="2" stroke-linecap="round"/>${shape}</svg>${s.name}</span>`;
     const legend = `<div aria-label="Legend" style="display:flex;gap:18px;flex-wrap:wrap;font:600 15px ${BAR};color:#eadfc8">
       ${key(SERIES.vp, `<circle cx="13" cy="6" r="4" fill="${SERIES.vp.color}"/>`)}${key(SERIES.castles, `<rect x="9" y="2" width="8" height="8" rx="1.5" fill="${SERIES.castles.color}"/>`)}
       <span style="color:#b9a88a;font-weight:500">Line at 7: enough to win. Tap or point at a panel for one round.</span></div>`;
-    const panels = `<div class="k-sumgrid" style="display:grid;grid-template-columns:repeat(${narrow ? 2 : 3},minmax(0,1fr));gap:${narrow ? 8 : 12}px">${HOUSES.map((h) => panel(h, rows, yMax, narrow, winner)).join('')}</div>`;
+    const panels = `<div class="k-sumgrid" style="display:grid;grid-template-columns:repeat(${narrow ? 2 : 3},minmax(0,1fr));gap:${narrow ? 8 : 12}px">${houses.map((h) => panel(h, rows, yMax, narrow, winner)).join('')}</div>`;
     const head = rows.map((r) => `<th scope="col" style="padding:4px 8px;text-align:right;font-weight:600">R${r.round}</th>`).join('');
-    const body = HOUSES.map((h) => `<tr style="border-top:1px solid #4a3626"><th scope="row" style="padding:4px 8px;text-align:left;font-weight:600;white-space:nowrap"><img src="${sigil(h.id)}" alt="" style="width:20px;height:20px;vertical-align:-4px;margin-right:6px">${esc(h.name)}</th>`
+    const body = houses.map((h) => `<tr style="border-top:1px solid #4a3626"><th scope="row" style="padding:4px 8px;text-align:left;font-weight:600;white-space:nowrap"><img src="${sigil(h.id)}" alt="" style="width:20px;height:20px;vertical-align:-4px;margin-right:6px">${esc(h.name)}</th>`
       + rows.map((r) => `<td style="padding:4px 8px;text-align:right;white-space:nowrap">${r.houses[h.id].vp} / ${r.houses[h.id].castles}</td>`).join('') + '</tr>').join('');
     const table = `<details class="k-sumtable" ${narrow ? '' : 'open'} style="border-radius:12px;background:${PANEL};border:1px solid #5a4330;padding:8px 12px">
       <summary style="cursor:pointer;min-height:32px;font:600 16px ${BAR}">Table: VP / castles after each round</summary>

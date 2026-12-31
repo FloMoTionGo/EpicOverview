@@ -6,9 +6,11 @@ import { readFileSync } from 'node:fs';
 import { newGame } from '../web/js/core/model.js';
 import { reduce } from '../web/js/core/reducer.js';
 import { victory, suppliesUsed } from '../web/js/core/rules.js';
-import { HOUSE_IDS, STOCK, SUPPLY_POOL } from '../web/js/core/data.js';
-import { STEPS } from '../web/js/core/steps.js';
+import { STOCK, SUPPLY_POOL } from '../web/js/core/data.js';
+import { stepsOf } from '../web/js/core/steps.js';
+import { playersOf } from '../web/js/core/setup.js';
 import { lawsPending } from '../web/js/core/westeros.js';
+import { clean } from './clean.mjs';
 import { renderRound } from '../web/js/views/round.js';
 import { renderHouses } from '../web/js/views/houses.js';
 import { renderRelations } from '../web/js/views/relations.js';
@@ -23,10 +25,7 @@ const VIEWS = [renderRound, renderHouses, renderRelations, renderWesteros, rende
 function renderAll(g, log, house) {
   for (const narrow of [false, true]) {
     for (const view of VIEWS) {
-      const html = view({ game: g, log, house, ui: {}, cards, cardById, narrow });
-      assert.equal(typeof html, 'string');
-      const bad = html.replace(/="[^"]*"/g, '').match(/.{0,40}(?:undefined|NaN|\[object Object\]).{0,40}/);
-      if (bad) assert.fail(`${view.name} at ${g.step}, round ${g.round}: ${bad[0]}`);
+      clean(view({ game: g, log, house, ui: {}, cards, cardById, narrow }), `${view.name} at ${g.step}, round ${g.round}`);
     }
   }
 }
@@ -53,7 +52,7 @@ test('12 rounds: every step renders, decks and stock are conserved, Lannister wi
   act({ type: 'hostage/add', holder: 'greyjoy', owner: 'tully', strength: 2 });
   let steps = 0;
   while (!g.winner && g.round <= 12) {
-    renderAll(g, log, HOUSE_IDS[steps % 9]);
+    renderAll(g, log, playersOf(g)[steps % 9]);
     const s = g.step;
     const d = DECK_OF[s];
     if (d) {
@@ -67,7 +66,7 @@ test('12 rounds: every step renders, decks and stock are conserved, Lannister wi
     }
     if (s === 'W6' && cardById[g.westeros.revealed[4]]?.bid) act({ type: 'westeros/deck4', result: g.round % 3 ? 'won' : 'lost', total: 6, target: 5 });
     if (s === 'D3') for (const x of g.hostages.filter((y) => !(g.records.D3 || {})[y.id])) act({ type: 'hostage/execute', id: x.id, result: 'kept' }, x.holder);
-    if (s === 'D5') for (const h of HOUSE_IDS) if (Object.entries(g.loans.held).some(([id, o]) => o === h && id.startsWith('gold'))) act({ type: 'loan/interest', house: h, choice: 'gold' }, h);
+    if (s === 'D5') for (const h of playersOf(g)) if (Object.entries(g.loans.held).some(([id, o]) => o === h && id.startsWith('gold'))) act({ type: 'loan/interest', house: h, choice: 'gold' }, h);
     if (s === 'D6' && g.round === 3) act({ type: 'loan/take', house: 'white', kind: 'red' }, 'white');
     if (s === 'D6' && g.round === 4) act({ type: 'loan/take', house: 'greyjoy', kind: 'gold' }, 'greyjoy');
     if (s === 'A5' && g.stock.port.left) act({ type: 'stock/take', item: 'port', house: 'greyjoy', step: 'A5' }, 'greyjoy');
@@ -89,6 +88,8 @@ test('12 rounds: every step renders, decks and stock are conserved, Lannister wi
   assert.equal(g.round, 7, 'one VP per round from round 1: the 7th Objective lands in round 7');
   // round 1 skips Westeros and Diplomacy: 13 steps, then a full round each (this seed never draws Clash of Kings
   // on deck III, so the council swap step is always there), up to End 2 of round 7
-  assert.equal(steps, 13 + STEPS.length * 5 + (STEPS.length - 1));
+  const all = stepsOf(g).length;
+  assert.equal(all, 24);
+  assert.equal(steps, 13 + all * 5 + (all - 1));
   assert.ok(log.some((e) => /wins the game/.test(e.summary)));
 });

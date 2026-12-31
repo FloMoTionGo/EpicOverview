@@ -4,11 +4,11 @@ Run from the EpicOverview folder:  python -I tools/check_cards.py
 Stdlib only. Exits 1 if any problem is found, 0 otherwise.
 
 Checks
-- every card's image exists as mock/assets/<image>-z.webp
-  (image is "cards/westeros/<stem>", so that is mock/assets/cards/westeros/<stem>-z.webp)
-- every -z.webp in mock/assets/cards/westeros has a card entry (one entry per image file)
+- every card's image exists as web/assets/<image>-z.webp
+  (image is "cards/westeros/<stem>", or "cards/targaryen/<stem>" for the Targaryen deck, number 5)
+- every -z.webp in those two folders has a card entry (one entry per image file)
 - ids are unique and equal the image stem
-- deck is 1-4; every deck I-III card has a numeric value unless it is a reshuffle card
+- deck is 1-5; every deck I-III card has a numeric value unless it is a reshuffle card
 - every deck IV bid card has non-empty won / lowest / others; bids only appear in deck IV
 - prints file and distinct-name counts per deck
 """
@@ -19,9 +19,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "web" / "data" / "westeros.json"
-ASSETS = ROOT / "mock" / "assets"
-IMG_DIR = ASSETS / "cards" / "westeros"
-ROMAN = {1: "I", 2: "II", 3: "III", 4: "IV"}
+ASSETS = ROOT / "web" / "assets"
+IMG_DIRS = [ASSETS / "cards" / "westeros", ASSETS / "cards" / "targaryen"]
+ROMAN = {1: "I", 2: "II", 3: "III", 4: "IV", 5: "T"}
 REQUIRED = ("id", "deck", "name", "value", "text", "image", "reshuffle", "targaryen", "bid")
 
 
@@ -67,7 +67,7 @@ def main():
 
         deck = c["deck"]
         if deck not in ROMAN:
-            bad(f"{cid}: deck {deck!r} is not 1-4")
+            bad(f"{cid}: deck {deck!r} is not 1-5")
         if not isinstance(c["name"], str) or not c["name"].strip():
             bad(f"{cid}: empty name")
         if not isinstance(c["text"], str) or not c["text"].strip():
@@ -111,7 +111,7 @@ def main():
         elif deck == 4 and "secretly bid" in c["text"]:
             bad(f"{cid}: text describes a bid but bid is null")
 
-    on_disk = {p.name for p in IMG_DIR.glob("*-z.webp")}
+    on_disk = {p.name for d in IMG_DIRS for p in d.glob("*-z.webp")}
     for name in sorted(on_disk - referenced):
         bad(f"image without card entry: {name}")
 

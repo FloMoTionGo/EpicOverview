@@ -1,7 +1,7 @@
 // Replays: helpers over a game's history, the frames from GET /api/games/<id>/history.
 // A frame is { v: version, t: time, e: log entry (null for the first), g: game }. Pure functions, no DOM.
-import { HOUSE_IDS } from './data.js';
 import { effectiveCastles } from './rules.js';
+import { playersOf } from './setup.js';
 import { stepById } from './steps.js';
 
 // The Log as it read at frame `index`, oldest first, with Undo marking what it took back: the entries it names,
@@ -51,7 +51,7 @@ export function roundSummary(frames) {
   return starts.map((s, k) => {
     const last = k + 1 < starts.length ? starts[k + 1].index - 1 : frames.length - 1;
     const g = frames[last].g;
-    const houses = Object.fromEntries(HOUSE_IDS.map((h) => [h, { vp: g.houses[h].vp, castles: effectiveCastles(g, h) }]));
+    const houses = Object.fromEntries(playersOf(g).map((h) => [h, { vp: g.houses[h].vp, castles: effectiveCastles(g, h) }]));
     return { round: s.round, index: last, final: k + 1 === starts.length, houses };
   });
 }
@@ -60,6 +60,6 @@ export function roundSummary(frames) {
 export function frameLabel(frame) {
   if (!frame || !frame.g) return '';
   if (frame.g.phase === 'gathering') return 'Gathering at the table';
-  const s = stepById(frame.g.step);
+  const s = stepById(frame.g.step, frame.g);
   return `Round ${frame.g.round}${s ? ` · ${s.label}` : ''}`;
 }

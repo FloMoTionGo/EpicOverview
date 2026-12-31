@@ -1,4 +1,5 @@
-// The four Westeros decks, run by the app. Deck order lives in the state; it is never shown outside a peek.
+// The Westeros decks, run by the app: I to IV, and the Targaryen deck as number 5 when that house plays.
+// Deck order lives in the state; it is never shown outside a peek.
 
 // mulberry32: small seeded PRNG so a shuffle is reproducible from the seed in the state.
 export function rngNext(rng) {
@@ -17,14 +18,17 @@ export function shuffle(list, rng) {
   return a;
 }
 
-export function buildDecks(cards, rng) {
+// Decks I to IV are shuffled first, so a seed gives them the same order with and without a Targaryen deck.
+export function buildDecks(cards, rng, { targaryen = false } = {}) {
   const decks = {};
-  for (const d of [1, 2, 3, 4]) {
-    const ids = cards.filter((c) => c.deck === d && !c.targaryen).map((c) => c.id);
-    decks[d] = { draw: shuffle(ids, rng), discard: [] };
+  for (const d of targaryen ? [1, 2, 3, 4, 5] : [1, 2, 3, 4]) {
+    decks[d] = { draw: shuffle(cards.filter((c) => c.deck === d).map((c) => c.id), rng), discard: [] };
   }
-  return { decks, revealed: { 1: null, 2: null, 3: null, 4: null }, shown: 0, laws: {}, lawsUsed: null, lawsOld: null, deck4: null, peeks: {}, chosen: [], trackBid: false };
+  return { decks, ...noCards(decks) };
 }
+export const deckIds = (w) => Object.keys(w.decks).map(Number);
+// Nothing revealed: how every round starts.
+export const noCards = (decks) => ({ revealed: Object.fromEntries(Object.keys(decks).map((d) => [d, null])), shown: 0, laws: {}, lawsUsed: null, lawsOld: null, deck4: null, peeks: {}, chosen: [], trackBid: false });
 
 // Draw the top card of a deck; an empty draw pile is refilled from its shuffled discards first.
 export function draw(w, d, rng) {
@@ -40,7 +44,7 @@ export function cardValue(card) {
   return card && typeof card.value === 'number' ? card.value : 0;
 }
 
-const DECK = ['', 'I', 'II', 'III', 'IV'];
+export const deckName = (d) => ['', 'deck I', 'deck II', 'deck III', 'deck IV', 'the Targaryen deck'][d];
 
 // Was there a bid on the influence tracks this round? Clash of Kings on deck III, or Dark Wings, Dark Words with
 // Clash of Kings chosen by the Raven holder. Then the Small Council swap step is left out (EPIC p. 8).
@@ -59,8 +63,8 @@ export function lawsPending(g) {
 // Why deck d can't be revealed now, or '' if it can: decks go I to IV, and Master of Laws decides on each of I–III first.
 export function revealBlock(g, d) {
   const w = g.westeros;
-  if (d <= w.shown) return `Deck ${DECK[d]} is already revealed.`;
-  if (d > w.shown + 1) return `Reveal deck ${DECK[w.shown + 1]} first.`;
-  if (lawsPending(g)) return `Master of Laws decides on deck ${DECK[w.shown]} first.`;
+  if (d <= w.shown) return `The card of ${deckName(d)} is already revealed.`;
+  if (d > w.shown + 1) return `Reveal ${deckName(w.shown + 1)} first.`;
+  if (lawsPending(g)) return `Master of Laws decides on ${deckName(w.shown)} first.`;
   return '';
 }

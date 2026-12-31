@@ -26,15 +26,15 @@ words on each Round step with its board (`--text` prints both, `--tabs` checks t
 1. **GUESS** New-game values: every house starts with 1 castle, 0 VP, 0 Objectives, 0 Supply tokens, ring unused,
    no council seat, all relations at War. Set the real start on the Houses tab. (`web/js/core/model.js`, `blankHouse`)
 2. **GUESS** Dowry card per house. Your notes say the table assigns dowries itself (Variantenentscheidungen,
-   "Dowry-Zuordnung legt ihr selbst fest"). The printed cards belong to Arryn, Baratheon, Greyjoy, Lannister,
+   "Dowry-Zuordnung legt ihr selbst fest"). (Now in `web/js/core/houses.js`, `STANDS_FOR`.) The printed cards belong to Arryn, Baratheon, Greyjoy, Lannister,
    Martell, Stark, Targaryen, Tully and Tyrell, so the app uses: the seven matching houses as printed, Bolton
    "The North Remembers" (Stark's card), White Targaryen "Claim to the Throne" (Baratheon's) and Red Targaryen
    "Blood of Kings" (Targaryen's). The transcription marks "Blood of Kings" as **excluded**, so Red Targaryen's
-   dowry needs your choice. Change it in `web/js/core/model.js`, `DOWRY`; the names are only shown, not used in rules.
+   dowry needs your choice. The names are only shown, not used in rules.
 3. **GUESS** Limited stock totals: Port 3, Fortification 6, Stronghold upgrade 4, Bridge 2, Mercenary footmen 12,
    knights 6, ships 6, Siege engines 3, Upgrade disks 6, Mercenary cards 14, Support −1 token 1; Supply token pool 27.
    Count your box and change `STOCK` / `SUPPLY_POOL` in `web/js/core/data.js` if they differ.
-4. **GUESS** Red loans: a Red loan is drawn at random from the Red cards left in the bank. "−1 VP" takes 1 VP
+4. **DECIDED 2026-12-31** Red loans can be chosen (see "Loans" at the end). **GUESS** "−1 VP" takes 1 VP
    at once and gives it back on payback; "−1 castle" lowers the castle count for the victory check only.
 5. **GUESS** Deck IV: the round is **won** when the total of all bids is **at least** the round target (sum of the
    I–III values). The Deck IV step has a "Total of all bids" counter, as on the board; Done records won/lost.
@@ -53,7 +53,7 @@ words on each Round step with its board (`--text` prints both, `--tabs` checks t
 ## Rules in the app
 
 ### Round flow
-- **DECIDED** 24 steps per round (Westeros 6, Diplomacy 5, Planning 5, Action 6, End 2); 26 on the boards, see
+- **DECIDED** 24 steps per round at your table (other line-ups have fewer or more) (Westeros 6, Diplomacy 5, Planning 5, Action 6, End 2); 26 on the boards, see
   "Feedback from the creator" below.
   Round 1 starts at Planning 1 and skips Westeros and Diplomacy. Next step after End 2 starts the next round.
 - **DECIDED** A new round puts the revealed Westeros cards on their discard piles and clears the per-round flags:
@@ -226,8 +226,8 @@ have the old wording; tell me if the canvas should follow):
   source shown on screen) instead of a separate `data/checklist.json`; the boards were the source, and keeping text
   next to its layout made it easier to match them. So `tools/check_checklist.py` (T14) doesn't exist; the 12-round
   smoke test renders every step instead.
-- **DECIDED** Card data: 48 Westeros cards, 12 per deck, no Targaryen deck (its 12 scans are left out on purpose,
-  per your rulings). A fresh-context check compared 28 cards (all of deck IV) with the images: no mismatch.
+- **DECIDED** Card data: 48 Westeros cards, 12 per deck, plus since 2026-12-31 the 12 cards of the Targaryen deck,
+  used only when the official Targaryen plays. A fresh-context check compared 28 cards (all of deck IV) with the images: no mismatch.
 - **DECIDED** Assets: `tools/build_assets.py` copies the canvas images (sigils, ring, tokens, loan cards, card backs)
   and the Westeros card scans into `web/assets/` (181 files, 11.4 MB); originals untouched.
 - **DECIDED** Tests: `tests/core.test.mjs` (rules), `tests/smoke.test.mjs` (12 rounds: every screen at every step,
@@ -296,6 +296,49 @@ At the table buttons were tapped several times, and Undo hit other houses' chang
   don't hold the action).
 - **DECIDED** Two devices on the same step: only the first Next or Previous counts.
 - **DECIDED** Undo works from `history.jsonl`; `snapshots.json` is no longer written or read (an old one can be deleted).
+
+## Line-ups, new houses, Glossary and loans (2026-12-31)
+
+### Line-ups
+- **DECIDED** (yours) Four presets, a switch per part of EPIC, and every house extra optional per house. Where sources
+  differ: EPIC rulebook, then reference sheet and player screen, then Mother of Dragons, then the base game.
+- **DECIDED** (yours) New houses: Stark, Baratheon and the official Targaryen. All nine EPIC houses now have their
+  abilities, 14 House cards, House Tactic, House Objective and dowry in the app. No factions from Beyond the Wall.
+- **DECIDED** (yours) Pairs that can't play together, as player or vassal: Bolton and Stark, White Targaryen and Baratheon,
+  Red Targaryen and Targaryen.
+- **GUESS** Player counts: EPIC and your table 2 to 9, Mother of Dragons 3 to 8 (no Targaryen with 3), base game 3 to 6.
+- **GUESS** "Our table" starts with the dowry cards only, as before; every other house extra is off until you switch it on.
+- **GUESS** Bolton, White and Red Targaryen have no cards of their own in EPIC. The app gives them the starting areas,
+  the track places and the dowry of the house they stand in for, and no abilities.
+- **DECIDED** With such a house in the game, the app doesn't say who starts with the Iron Throne, the Blade and the
+  Raven; set them on the Houses tab. With printed houses only, it sets them from the setup cards.
+- **DECIDED** Vassals: a Planning step says who commands whom. The app keeps their castles and nothing else.
+  Targaryen and Red Targaryen are never vassals: no vassal setup is printed for their place.
+- **DECIDED** Mother of Dragons p. 4: a vassal in the top three of a track sends all vassals of that track to the end.
+  In EPIC a vassal never starts first on a track.
+- **DECIDED** Without the EPIC Westeros decks the round has one step "Westeros cards"; the cards stay on the table.
+- **DECIDED** Saved games and replays from before line-ups count as your nine houses with the old rules.
+
+### House abilities
+- **DECIDED** A line "Houses now" on a step names the abilities and House Tactics that matter there. The app reminds; only
+  Stark's Loyalty is counted (in the Diplomatic bonus table). Once-per-game abilities can be ticked off.
+- **GUESS** Stark's Loyalty with two allies: 1 more Power for each ally, but only 1 more for Stark.
+
+### Glossary
+- **DECIDED** Its own tab, also reachable while the table gathers. Units, setup and levels follow the line-up; what the
+  game doesn't use is greyed out with "not in this game" instead of hidden.
+
+### Loans
+- **DECIDED** (yours) **Take a Red loan…** shows all five Red cards; held ones are greyed out with their holder. This is a
+  **house rule**: EPIC p. 11 shuffles both loan decks face down, so a Red loan is a blind draw. **Draw one at random, as
+  printed** keeps the printed rule.
+- **DECIDED** No limit of 6 loans: EPIC has 10 (5 Gold, all alike, and 5 different Red ones; p. 3 and the board), which
+  makes 6 different choices. The 6 on the cards is the Gold you get. A loan in someone's hands can't be taken again.
+- **DECIDED** Paying back is a button per loan on the New loans step.
+
+### Room on a tablet
+- **DEVIATION** The March step has no intro sentence any more, and New loans names the loan conditions in its text
+  instead of as tags, so both fit 1180×820 without scrolling (except the last page of the battle guide).
 
 ## Not done yet
 

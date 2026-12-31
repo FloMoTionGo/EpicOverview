@@ -6,12 +6,15 @@ import { renderRelations } from './views/relations.js';
 import { renderWesteros } from './views/westeros.js';
 import { renderLoans, renderMarket, renderLog, renderChoose, renderSetup } from './views/other.js';
 import { renderGather } from './views/gather.js';
+import { renderNewGame, newDraft, changeDraft } from './views/newgame.js';
+import { renderGlossary } from './views/glossary.js';
 import { renderTest } from './views/test.js';
-import { TEST_TAB } from './ui/chrome.js';
+import { TEST_TAB, tabsOf } from './ui/chrome.js';
 import { withPopup, ask } from './ui/overlay.js';
 import { replayBar, renderGames, renderSummary, readPanel, showRound, hideRound } from './views/replay.js';
 import { logAt, nextRoundIndex, prevRoundIndex } from './core/replay.js';
-import { HOUSE_IDS, houseName } from './core/data.js';
+import { houseName } from './core/data.js';
+import { isPlayer } from './core/setup.js';
 import { stepById } from './core/steps.js';
 import { API_BASE } from './api.js';
 
@@ -22,33 +25,39 @@ let seeking = false;
 const ui = {};                       // this device only: open menus, picks, peeks
 const narrowQuery = window.matchMedia('(max-width: 760px)');
 
-const VIEWS = { round: renderRound, houses: renderHouses, relations: renderRelations, westeros: renderWesteros, loans: renderLoans, market: renderMarket, log: renderLog,
+const VIEWS = { round: renderRound, houses: renderHouses, relations: renderRelations, westeros: renderWesteros, loans: renderLoans, market: renderMarket, log: renderLog, glossary: renderGlossary,
   ...(TEST_TAB ? { test: renderTest } : {}) };   // TEMPORARY test tab, only with ?test
 
-function route() {
-  const h = (location.hash || '#/round').replace(/^#\//, '').split('/');
-  return h[0] || 'round';
-}
+// '#/glossary/houses/stark' -> ['glossary', 'houses', 'stark']
+const address = () => (location.hash || '#/round').replace(/^#\//, '').split('/');
+const route = () => address()[0] || 'round';
 
 function render() {
   const rp = store.replay;
   const shown = rp ? rp.frames[rp.index] : null;           // in a replay: the game as it was
   const r = route();
   const ctx = { game: shown ? shown.g : store.game, log: shown ? logAt(rp.frames, rp.index) : store.log, house: store.house, ui, cards: store.cards, cardById: store.cardById, narrow: narrowQuery.matches,
-    replay: rp, route: r, games: store.games, joinUrl: store.joinUrl, device: store.deviceId };
+    houseCards: store.houseCards, path: address().slice(1), replay: rp, route: r, games: store.games, joinUrl: store.joinUrl, device: store.deviceId };
+  // a tab this game doesn't have (its rules are off) shows the Round tab
+  const view = (g) => (tabsOf(g).some(([id]) => id === r) && VIEWS[r]) || renderRound;
+  // the table started while this device was changing its line-up: too late
+  if (ui.draft && !ui.draft.fresh && !(store.game && store.game.phase === 'gathering')) ui.draft = null;
   let html;
   if (r === 'games') html = renderGames(ctx);
-  else if (rp) html = r === 'summary' ? renderSummary(ctx) : ctx.game && ctx.game.phase === 'gathering' ? renderGather(ctx) : (VIEWS[r] || renderRound)(ctx);
+  else if (rp) html = r === 'summary' ? renderSummary(ctx) : ctx.game && ctx.game.phase === 'gathering' ? renderGather(ctx) : view(ctx.game)(ctx);
+  else if (ui.draft) html = renderNewGame(ctx);
   else if (!store.game || ui.menu) html = renderSetup(ctx, { menu: Boolean(store.game && ui.menu) });
+  else if (r === 'glossary' && (store.game.phase === 'gathering' || isPlayer(store.game, store.house))) html = renderGlossary(ctx);
   else if (store.game.phase === 'gathering') html = renderGather(ctx);
-  else if (r === 'choose' || !store.house || !HOUSE_IDS.includes(store.house)) html = renderChoose(ctx);
-  else html = (VIEWS[r] || renderRound)(ctx);
+  else if (r === 'choose' || !isPlayer(store.game, store.house)) html = renderChoose(ctx);
+  else html = view(store.game)(ctx);
   if (store.message) html += `<div class="k-status" role="status">${escapeHtml(store.message)}</div>`;
   else if (!store.online) html += '<div class="k-status k-offline" role="status">Connection to the server lost. Changes will not be saved until it is back.</div>';
   const keep = [...app.querySelectorAll(SCROLLS)].map((e) => e.scrollTop);
-  const was = document.activeElement && document.activeElement.closest(REL_MENU) ? document.activeElement.dataset : null;
+  const was = document.activeElement && document.activeElement.closest(`${REL_MENU}, .k-newgame`) ? document.activeElement.dataset : null;
   app.innerHTML = html;
-  if (sameScreen === r) app.querySelectorAll(SCROLLS).forEach((e, i) => { e.scrollTop = keep[i] || 0; });
+  const screen = ui.draft ? `${r}/${ui.draft.page}` : r === 'glossary' ? location.hash : r;   // a new page starts at its top
+  if (sameScreen === screen) app.querySelectorAll(SCROLLS).forEach((e, i) => { e.scrollTop = keep[i] || 0; });
   // Relations options (tablet popover, phone sheet): focus goes into them and stays on the same button
   const menu = app.querySelector(REL_MENU);
   if (menu) {
@@ -56,7 +65,9 @@ function render() {
     const to = (was && buttons.find((b) => b.dataset.act === was.act && b.dataset.p === was.p)) || buttons.find((b) => b.getAttribute('aria-disabled') !== 'true');
     if (to) to.focus({ preventScroll: true });
   }
-  sameScreen = r;
+  // a switch of the line-up keeps the keyboard focus
+  if (was && !menu) { const to = [...app.querySelectorAll('.k-newgame button')].find((x) => x.dataset.act === was.act && x.dataset.p === was.p); if (to) to.focus({ preventScroll: true }); }
+  sameScreen = screen;
   document.body.classList.toggle('k-replaying', Boolean(rp));
   if (!rp) bar.innerHTML = '';
   else if (!seeking) {
@@ -92,7 +103,15 @@ const LOCAL = {
     store.seek(p.delta > 0 ? nextRoundIndex(rp.frames, rp.index) : prevRoundIndex(rp.frames, rp.index));
   },
   'game/menu': () => { ui.menu = true; },
-  'game/new': () => { ui.menu = false; return store.newGame(); },
+  // the line-up (views/newgame.js): a draft on this device until it is saved
+  'setup/open': (p) => { ui.draft = newDraft(p.fresh ? null : store.game.setup, p.fresh); },
+  'setup/cancel': () => { ui.draft = null; },
+  'setup/save': async () => {
+    const { setup, fresh } = ui.draft;
+    const ok = fresh ? await store.newGame(setup) : await store.dispatch({ type: 'game/setup', setup });
+    if (ok) { Object.assign(ui, { draft: null, menu: false, gatherPick: null, choosePick: null }); if (fresh) location.hash = '#/round'; }
+    return ok;
+  },
   'game/example': () => { ui.menu = false; return store.exampleGame(); },
   'undo': async () => {
     const e = store.lastOwn();
@@ -118,7 +137,7 @@ const LOCAL = {
   }
 };
 // The local actions that also change the shared game: they get the pop-up like every other change.
-const SAVES = new Set(['game/new', 'game/example', 'peek/maester', 'deck4/done', 'raven/look']);
+const SAVES = new Set(['setup/save', 'game/example', 'peek/maester', 'deck4/done', 'raven/look']);
 // Picking a house is told to the others only while the table gathers.
 const joins = (p) => Boolean(!store.replay && store.game && store.game.phase === 'gathering' && (store.game.joined || {})[store.deviceId] !== p.house);
 
@@ -173,9 +192,10 @@ const AFTER = {
   'westeros/raven': () => { ui.peek = null; },
   'win/confirm': () => { ui.pickWinner = false; ui.hideEnd = false; },
   'order/ban': () => { ui.banPick = null; },
-  'step/next': () => { Object.assign(ui, { battleStep: 0, peek: null, bidTotal: null, banPick: null, favour: 0, against: 0, execId: null }); },
-  'step/prev': () => { Object.assign(ui, { peek: null, bidTotal: null, banPick: null }); },
-  'step/goto': () => { Object.assign(ui, { peek: null, bidTotal: null, banPick: null }); }
+  'loan/take': () => { ui.redLoans = false; },
+  'step/next': () => { Object.assign(ui, { battleStep: 0, peek: null, bidTotal: null, banPick: null, favour: 0, against: 0, execId: null, redLoans: false }); },
+  'step/prev': () => { Object.assign(ui, { redLoans: false, peek: null, bidTotal: null, banPick: null }); },
+  'step/goto': () => { Object.assign(ui, { redLoans: false, peek: null, bidTotal: null, banPick: null }); }
 };
 
 // In a replay only looking around is allowed: no change reaches the shared game.
@@ -189,6 +209,7 @@ async function onClick(ev) {
   const params = el.dataset.p ? JSON.parse(el.dataset.p) : {};
   if (el.closest('.k-test')) return;                         // the test tab only shows; nothing on it changes the game
   if (store.replay && !REPLAY_OK.test(name)) { store.say('This is a replay. Exit the replay to change the game.'); return; }
+  if (name.startsWith('draft/')) { ui.draft = changeDraft(ui.draft, name.slice(6), params); render(); return; }
   if (LOCAL[name]) {
     if (SAVES.has(name) || (name === 'house/choose' && joins(params))) await saving(() => LOCAL[name](params));
     else await LOCAL[name](params);
@@ -236,16 +257,16 @@ app.addEventListener('keydown', (ev) => {
 });
 
 window.addEventListener('hashchange', () => {
-  ui.cell = null; ui.relStage = null;
+  Object.assign(ui, { cell: null, relStage: null, zoom: null });
   loadGamesIfShown();
   render();
 });
 // Esc closes whatever is open on top: the eyes-only curtain, a Relations popover or sheet, pickers, the game menu
 window.addEventListener('keydown', (ev) => {
   if (ev.key !== 'Escape') return;
-  const open = ['peek', 'cell', 'relStage', 'addHostage', 'reassign', 'tracksEdit', 'trackPick', 'maesterPick', 'pickWinner', 'menu'].filter((k) => ui[k]);
+  const open = ['zoom', 'peek', 'cell', 'relStage', 'addHostage', 'reassign', 'tracksEdit', 'trackPick', 'maesterPick', 'pickWinner', 'redLoans', 'draft', 'menu'].filter((k) => ui[k]);
   if (!open.length) return;
-  for (const k of open) ui[k] = ['addHostage', 'reassign', 'tracksEdit', 'maesterPick', 'pickWinner', 'menu'].includes(k) ? false : null;
+  for (const k of open) ui[k] = ['addHostage', 'reassign', 'tracksEdit', 'maesterPick', 'pickWinner', 'redLoans', 'menu'].includes(k) ? false : null;
   render();
 });
 narrowQuery.addEventListener('change', render);

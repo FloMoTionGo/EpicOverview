@@ -1,6 +1,7 @@
 // Screen chrome copied from the canvas boards: header, seats bar, tab bar, step frame.
-import { HOUSES, LOAN, sigil, houseName, ROUNDS } from '../core/data.js';
-import { councilSeat, loansOf } from '../core/rules.js';
+import { sigil, houseName } from '../core/data.js';
+import { councilSeat, loansOf, waysToWin, commander } from '../core/rules.js';
+import { on, allHousesOf, vassalsOf, roundsOf } from '../core/setup.js';
 import { neighbours } from '../core/steps.js';
 import { esc, act, BAR } from './kit.js';
 
@@ -11,8 +12,10 @@ const CHEV_R = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stro
 
 // TEMPORARY: the test tab (views/test.js) shows only with ?test in the address. Node tests have no location.
 export const TEST_TAB = typeof location !== 'undefined' && new URLSearchParams(location.search).has('test');
-export const TABS = [['round', 'Round'], ['houses', 'Houses'], ['relations', 'Relations'], ['westeros', 'Westeros'], ['loans', 'Loans'], ['market', 'Market'], ['log', 'Log'],
+// [route, name, module]: a tab with a module only shows in a game that plays with it
+export const TABS = [['round', 'Round'], ['houses', 'Houses'], ['relations', 'Relations', 'diplomacy'], ['westeros', 'Westeros', 'westeros'], ['loans', 'Loans', 'loans'], ['market', 'Market', 'gold'], ['log', 'Log'], ['glossary', 'Glossary'],
   ...(TEST_TAB ? [['test', 'Test']] : [])];
+export const tabsOf = (game) => TABS.filter(([, , need]) => !need || on(game, need));
 
 export function header(game, house, opts = {}) {
   const chip = house
@@ -26,7 +29,7 @@ export function header(game, house, opts = {}) {
   return `<header class="k-header" style="height:68px;flex:none;display:flex;align-items:center;gap:20px;padding:0 20px;border-bottom:1px solid #5a4330">
     ${phone}<div class="k-roundbox" style="display:flex;align-items:center;gap:12px">
       <div style="width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 30%,#c4473a,#8d2a22 55%,#5e1912);box-shadow:0 0 0 3px #211710,0 0 0 5px #c9a24c;font:600 22px ${BAR};color:#fbe9cf">${round}</div>
-      <div style="line-height:1.1"><div style="font-size:20px;font-weight:700">Round ${round}</div><div style="font-size:14px;color:#b9a88a">of ${ROUNDS}</div></div>
+      <div style="line-height:1.1"><div style="font-size:20px;font-weight:700">Round ${round}</div><div style="font-size:14px;color:#b9a88a">of ${roundsOf(game)}</div></div>
     </div>
     <div class="k-spacer" style="flex:1"></div>
     ${opts.status || ''}${chip}${undo}
@@ -39,25 +42,33 @@ export const loanIcons = (game, h, w, hh) => loansOf(game, h).map((l) =>
   `<span role="img" aria-label="${l.kind === 'gold' ? 'Gold loan' : 'Red loan: ' + esc(l.long)}" title="${l.kind === 'gold' ? 'Gold loan' : 'Red loan: ' + esc(l.long)}" style="${loanStyle(l.kind, w, hh)}"></span>`).join('');
 
 export function badges(game, h) {
+  if (vassalsOf(game).includes(h)) return commander(game, h) ? `Vassal of ${houseName(commander(game, h))}` : 'Vassal';
+  if (!on(game, 'council')) return '';
   const seat = councilSeat(game, h);
   return seat ? seat.short : 'No council seat';
 }
+// Which numbers a house has in this game: castles always, Victory Points and Supply tokens by the rules in play.
+export const fieldsOf = (game, h) => ['castles', ...(!vassalsOf(game).includes(h) && waysToWin(game, h).vp ? ['vp'] : []), ...(!vassalsOf(game).includes(h) && on(game, 'gold') ? ['supply'] : [])];
 
 export function seatsBar(game, move = []) {
-  return `<section aria-label="Houses" class="k-seats" style="height:88px;flex:none;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:6px;padding:8px 20px;border-top:1px solid #5a4330;background:rgba(0,0,0,.25)">
-    ${HOUSES.map(({ id, name, color }) => {
-      const x = game.houses[id];
-      const box = `display:flex;flex-direction:column;justify-content:space-between;gap:1px;min-width:0;padding:5px 8px;text-align:left;color:#eadfc8;border-radius:0 0 8px 8px;border-top:4px solid ${color};`
+  const all = allHousesOf(game), rings = on(game, 'marriage');
+  const LABEL = { castles: 'castles', vp: 'VP', supply: 'supply' };
+  const [sig, ringSize, font, gap] = all.length > 7 ? [24, 18, 13, 4] : [30, 22, 14, 6];   // small enough for "Baratheon" in nine seats
+  return `<section aria-label="Houses" class="k-seats" style="height:88px;flex:none;display:grid;grid-template-columns:repeat(${all.length},minmax(0,1fr));gap:6px;padding:8px 20px;border-top:1px solid #5a4330;background:rgba(0,0,0,.25)">
+    ${all.map(({ id, name, color }) => {
+      const x = game.houses[id], player = !vassalsOf(game).includes(id);
+      const box = `display:flex;flex-direction:column;justify-content:space-between;gap:1px;min-width:0;padding:5px 8px;text-align:left;color:#eadfc8;border-radius:0 0 8px 8px;border-top:4px solid ${color};${player ? '' : 'opacity:.75;'}`
         + (move.includes(id) ? 'border-left:2px solid #ead08a;border-right:2px solid #ead08a;border-bottom:2px solid #ead08a;background:rgba(201,162,76,.18)'
           : 'border-left:1px solid #5a4330;border-right:1px solid #5a4330;border-bottom:1px solid #5a4330;background:rgba(59,42,29,.6)');
       const stat = (v, l) => `<span style="font:600 16px ${BAR}">${v}<span style="display:block;font:500 11px ${BAR};color:#b9a88a">${l}</span></span>`;
+      const fields = fieldsOf(game, id);
       return `<a href="#/houses" class="k-seat" style="${box};text-decoration:none">
-        <span style="display:flex;align-items:center;gap:6px;min-width:0">
-          <img src="${sigil(id)}" alt="" style="width:30px;height:30px;flex:none">
-          <span style="font-size:14px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(name)}</span>
-          <img src="${x.ring ? RING : RING_USED}" alt="${x.ring ? 'Ring still available' : 'Ring used'}" title="${x.ring ? 'Ring still available' : 'Ring used'}" style="width:22px;height:22px;flex:none">
+        <span style="display:flex;align-items:center;gap:${gap}px;min-width:0">
+          <img src="${sigil(id)}" alt="" style="width:${sig}px;height:${sig}px;flex:none">
+          <span title="${esc(name)}" style="font-size:${font}px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(name)}</span>
+          ${rings && player ? `<img src="${x.ring ? RING : RING_USED}" alt="${x.ring ? 'Ring still available' : 'Ring used'}" title="${x.ring ? 'Ring still available' : 'Ring used'}" style="width:${ringSize}px;height:${ringSize}px;flex:none">` : ''}
         </span>
-        <span style="display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;text-align:center;line-height:1">${stat(x.castles, 'castles')}${stat(x.vp, 'VP')}${stat(x.supply, 'supply')}</span>
+        <span style="display:grid;grid-template-columns:repeat(${fields.length},auto);justify-content:${fields.length > 1 ? 'space-between' : 'start'};text-align:center;line-height:1">${fields.map((f) => stat(x[f], LABEL[f])).join('')}</span>
         <span style="display:flex;align-items:center;gap:4px;min-width:0">
           <span style="flex:1;min-width:0;font:500 12px ${BAR};color:#ead08a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(badges(game, id))}</span>
           <span style="flex:none;display:flex;gap:3px">${loanIcons(game, id, 10, 14)}</span>
@@ -67,9 +78,10 @@ export function seatsBar(game, move = []) {
   </section>`;
 }
 
-export function tabBar(current) {
-  return `<nav aria-label="Views" class="k-tabs" style="height:64px;flex:none;display:grid;grid-template-columns:repeat(${TABS.length},minmax(0,1fr));border-top:1px solid #5a4330;background:#1a120c">
-    ${TABS.map(([id, name]) => `<a href="#/${id}" ${id === current ? 'aria-current="page"' : ''} style="min-height:56px;display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:17px;${id === current ? 'color:#ead08a;box-shadow:inset 0 3px 0 #c9a24c' : 'color:#b9a88a'}">${name}</a>`).join('')}
+export function tabBar(current, game) {
+  const tabs = tabsOf(game);
+  return `<nav aria-label="Views" class="k-tabs" style="height:64px;flex:none;display:grid;grid-template-columns:repeat(${tabs.length},minmax(0,1fr));border-top:1px solid #5a4330;background:#1a120c">
+    ${tabs.map(([id, name]) => `<a href="#/${id}" ${id === current ? 'aria-current="page"' : ''} style="min-height:56px;display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:17px;${id === current ? 'color:#ead08a;box-shadow:inset 0 3px 0 #c9a24c' : 'color:#b9a88a'}">${name}</a>`).join('')}
   </nav>`;
 }
 
@@ -78,7 +90,7 @@ export function frame({ game, house, tab, body, move, noSeats }) {
     ${header(game, house, { tab })}
     ${body}
     ${noSeats ? '' : seatsBar(game, move)}
-    ${tabBar(tab)}
+    ${tabBar(tab, game)}
   </div>`;
 }
 
